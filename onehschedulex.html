@@ -1,0 +1,2309 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ONEH Monthly Event Schedule</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <!-- Babel Standalone CDN -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      letter-spacing: -0.02em;
+      background-color: #030712;
+      color: #f9fafb;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .gothic-text {
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+    /* Hide scrollbars completely across all browsers */
+    * {
+      -ms-overflow-style: none !important;
+      scrollbar-width: none !important;
+    }
+    *::-webkit-scrollbar {
+      display: none !important;
+      width: 0 !important;
+      height: 0 !important;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none !important;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none !important;
+      scrollbar-width: none !important;
+    }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen gothic-text select-none font-normal">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const calculateAllTimezonesFromKST = (kstTimeStr) => {
+      if (!kstTimeStr) return { kst: '', st: '', est: '', brt: '', stStartHour: 11, kstStartHour: 22, stNumStr: '', kstNumStr: '' };
+
+      const isReset = kstTimeStr.includes('RESET');
+      const timeMatch = kstTimeStr.match(/(\d{1,2}):(\d{2})/);
+      
+      if (!timeMatch) {
+        return { kst: kstTimeStr, st: '', est: '', brt: '', stStartHour: 11, kstStartHour: 22, stNumStr: '', kstNumStr: '' };
+      }
+
+      let h = parseInt(timeMatch[1], 10);
+      let m = parseInt(timeMatch[2], 10);
+      const mStr = String(m).padStart(2, '0');
+
+      const kstLabel = isReset ? `RESET ${String(h).padStart(2, '0')}:${mStr}` : `KST ${String(h).padStart(2, '0')}:${mStr}`;
+      let stH = (h - 11 + 24) % 24;
+      const stLabel = `ST ${String(stH).padStart(2, '0')}:${mStr}`;
+      let estH = (h - 13 + 24) % 24;
+      const estCross = (h < 13);
+      const estLabel = `EST ${String(estH).padStart(2, '0')}:${mStr}${estCross ? '*' : ''}`;
+      let brtH = (h - 12 + 24) % 24;
+      const brtCross = (h < 12);
+      const brtLabel = `BRT ${String(brtH).padStart(2, '0')}:${mStr}${brtCross ? '*' : ''}`;
+
+      return { 
+        kst: kstLabel, 
+        st: stLabel, 
+        est: estLabel, 
+        brt: brtLabel, 
+        stStartHour: stH, 
+        kstStartHour: h,
+        stNumStr: `${String(stH).padStart(2, '0')}:${mStr}`,
+        kstNumStr: `${String(h).padStart(2, '0')}:${mStr}`
+      };
+    };
+
+    const adjustKstTimeString = (str, deltaMinutes) => {
+      if (!str) return str;
+      return str.replace(/(\d{1,2}):(\d{2})/g, (match, hStr, mStr) => {
+        let h = parseInt(hStr, 10);
+        let m = parseInt(mStr, 10);
+        let totalMinutes = h * 60 + m + deltaMinutes;
+        totalMinutes = (totalMinutes % 1440 + 1440) % 1440;
+        let newH = Math.floor(totalMinutes / 60);
+        let newM = totalMinutes % 60;
+        return `${String(newH).padStart(2, '0')}:${String(newM).padStart(2, '0')}`;
+      });
+    };
+
+    const timeEvening = "KST 22:00";
+    const timeDay = "KST 12:00";
+    const timeReset = "RESET 11:00";
+    const timeMeteoriteMorning = "KST 11:15";
+    const timeMeteoriteNight = "KST 23:00";
+
+    const getEventBadgeInfo = (title) => {
+      if (title.includes("군사") || title.includes("MG") || title.includes("GS")) {
+        return {
+          type: "mg",
+          code: "MG",
+          icon: "🔴",
+          label: "군사훈련 (MG)",
+          labelEn: "Alliance Exercise (MG)",
+          labelEs: "Ejercicio de Alianza (MG)",
+          circleBg: "bg-red-600 text-white font-medium",
+          style: "bg-gradient-to-r from-red-950/90 to-rose-900/90 border border-rose-500/80 text-red-100 shadow-md shadow-red-950/60"
+        };
+      }
+
+      if (title.includes("좀비") || title.includes("ZS")) {
+        return {
+          type: "zs",
+          code: "ZS",
+          icon: "🔵",
+          label: "좀비공성 (ZS)",
+          labelEn: "Zombie Siege (ZS)",
+          labelEs: "Asedio Zombie (ZS)",
+          circleBg: "bg-blue-600 text-white font-medium",
+          style: "bg-gradient-to-r from-blue-950/90 to-indigo-900/90 border border-blue-600/80 text-blue-100 shadow-md shadow-blue-950/60"
+        };
+      }
+
+      if (title.includes("상어") || title.includes("SHX") || title.includes("SHK") || title.includes("SK") || title.includes("Shark")) {
+        return {
+          type: "sk",
+          code: "SK",
+          icon: "🟣",
+          label: "상어비행선 (SK)",
+          labelEn: "Shark Airship (SK)",
+          labelEs: "Dirigible Tiburón (SK)",
+          circleBg: "bg-purple-600 text-white font-medium",
+          style: "bg-gradient-to-r from-purple-950/90 to-fuchsia-900/90 border border-purple-600/80 text-purple-100 shadow-md shadow-purple-950/60"
+        };
+      }
+
+      if (title.includes("아이질라") || title.includes("IZ") || title.includes("Ice")) {
+        return {
+          type: "iz",
+          code: "IZ",
+          icon: "🟣",
+          label: "아이질라 (IZ)",
+          labelEn: "IceZilla (IZ)",
+          labelEs: "IceZilla (IZ)",
+          circleBg: "bg-teal-600 text-white font-medium",
+          style: "bg-gradient-to-r from-teal-950/90 to-emerald-900/90 border border-teal-600/80 text-teal-100 shadow-md shadow-teal-950/60"
+        };
+      }
+
+      if (title.includes("Meteorite") || title.includes("운철전") || title.includes("ME")) {
+        return {
+          type: "me",
+          code: "ME",
+          icon: "☄️",
+          label: "운철전 (ME)",
+          labelEn: "Meteorite Battle (ME)",
+          labelEs: "Batalla de Meteorito (ME)",
+          circleBg: "bg-amber-500 text-black font-medium",
+          style: "bg-gradient-to-r from-amber-950/90 to-yellow-900/90 border border-amber-500/80 text-amber-100 shadow-md shadow-amber-950/60"
+        };
+      }
+
+      if (title.includes("SVS") || title.includes("서버전")) {
+        return {
+          type: "svs",
+          code: "SVS",
+          icon: "⚔️",
+          label: "서버전 (SVS)",
+          labelEn: "SVS Duel (SVS)",
+          labelEs: "Guerra Servidor (SVS)",
+          circleBg: "bg-rose-600 text-white font-medium",
+          style: "bg-gradient-to-r from-rose-950/90 to-red-900/90 border border-rose-500/80 text-rose-100 shadow-md shadow-rose-950/60"
+        };
+      }
+
+      return {
+        type: "custom",
+        code: "EV",
+        icon: "📌",
+        label: title,
+        labelEn: title,
+        labelEs: title,
+        circleBg: "bg-gray-700 text-gray-200 font-medium",
+        style: "bg-gray-800 border border-gray-700 text-gray-300"
+      };
+    };
+
+    const buildInitialDefaultSchedule = () => {
+      const eventsObj = {
+        "2026-08-17": [{ type: "mg", title: "🔴 군사훈련 (MG)", time: timeEvening }],
+        "2026-08-19": [{ type: "zs", title: "🔵 좀비공성 (ZS)", time: timeEvening }],
+        "2026-08-25": [{ type: "zs", title: "🔵 좀비공성 (ZS)", time: timeDay }]
+      };
+
+      const formatDateKey = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const endDate = new Date(2026, 11, 31);
+
+      let mgDate = new Date(2026, 7, 20);
+      let mgIsEvening = true;
+
+      while (mgDate <= endDate) {
+        const key = formatDateKey(mgDate);
+        const dayOfWeek = mgDate.getDay();
+        if (!eventsObj[key]) eventsObj[key] = [];
+
+        let title = "🔴 군사훈련 (MG)";
+        let time = mgIsEvening ? timeEvening : timeDay;
+
+        if (dayOfWeek === 6) {
+          title = "🔴 군사훈련 (MG) [토요일 22시]";
+          time = timeEvening;
+        }
+
+        if (key !== "2026-08-24") {
+          eventsObj[key].push({ type: "mg", title, time });
+        }
+        mgDate.setDate(mgDate.getDate() + 3);
+        mgIsEvening = !mgIsEvening;
+      }
+
+      let zsDate = new Date(2026, 7, 22);
+      let zsIsEvening = true;
+
+      while (zsDate <= endDate) {
+        const key = formatDateKey(zsDate);
+        const dayOfWeek = zsDate.getDay();
+        if (!eventsObj[key]) eventsObj[key] = [];
+
+        let title = "🔵 좀비공성 (ZS)";
+        let time = zsIsEvening ? timeEvening : timeDay;
+
+        if (dayOfWeek === 6) {
+          title = "🔵 좀비공성 (ZS) [토요일 22시]";
+          time = timeEvening;
+        }
+
+        if (key !== "2026-08-25" && key !== "2026-08-24") {
+          eventsObj[key].push({ type: "zs", title, time });
+        }
+        zsDate.setDate(zsDate.getDate() + 3);
+        zsIsEvening = !zsIsEvening;
+      }
+
+      let friDate = new Date(2026, 7, 21);
+      let isShark = true;
+      let sharkIsEvening = true;
+      let izillaIsEvening = false;
+
+      while (friDate <= endDate) {
+        const key = formatDateKey(friDate);
+        if (!eventsObj[key]) eventsObj[key] = [];
+
+        if (isShark) {
+          let targetTime = (key === "2026-08-21") ? timeReset : (sharkIsEvening ? timeEvening : timeDay);
+          if (key !== "2026-08-21") sharkIsEvening = !sharkIsEvening;
+
+          const isTimeOverlapped = eventsObj[key].some(evt => evt.time === targetTime);
+          if (isTimeOverlapped) targetTime = adjustKstTimeString(targetTime, 30);
+
+          if (key !== "2026-08-24") {
+            eventsObj[key].push({ type: "sk", title: "🟣 상어비행선 (SK)", time: targetTime });
+          }
+        } else {
+          let targetTime = (key === "2026-08-28") ? timeEvening : (izillaIsEvening ? timeEvening : timeDay);
+          if (key !== "2026-08-28") izillaIsEvening = !izillaIsEvening;
+
+          const isTimeOverlapped = eventsObj[key].some(evt => evt.time === targetTime);
+          if (isTimeOverlapped) targetTime = adjustKstTimeString(targetTime, 30);
+
+          if (key !== "2026-08-24") {
+            eventsObj[key].push({ type: "iz", title: "🟣 아이질라 (IZ)", time: targetTime });
+          }
+        }
+
+        friDate.setDate(friDate.getDate() + 7);
+        isShark = !isShark;
+      }
+
+      return eventsObj;
+    };
+
+    const initialDefaultEvents = buildInitialDefaultSchedule();
+
+    const initialAllianceRules = {
+      Korean: [
+        { id: 1, title: "1️⃣ VS 대결 및 점수 제한 (Point Cap) 관리", desc: "VS 대결 진행 중 외교 협정(예: 720만 점 제한) 지침이 내려지면 즉시 추가 가속/자원 사용을 멈추고 다음 주를 위해 점수를 아껴주세요." },
+        { id: 2, title: "2️⃣ 연맹 이벤트 참여 (MG / ZS / 상어 / 아이질라)", desc: "군사훈련(MG)과 좀비공성(ZS)은 3일 교대 주기(KST 12:00 / 22:00)로 진행됩니다. 집결 시간에 정시 참여해 주시기 바랍니다." },
+        { id: 3, title: "3️⃣ 수도전 및 사막전 작전 수칙", desc: "수도전 및 사막전 중 R4 / R5 목표 타겟 징표를 엄격히 준수하며, 불가침(NAP) 협정 연맹 공격을 금지합니다." },
+        { id: 4, title: "4️⃣ 상호 존중 및 소통", desc: "다국적 시간대 연맹원 상호 간 존중을 유지하고, 인게임 번역 기능 및 연맹 공지사항을 수시로 확인해 주세요." },
+        { id: 5, title: "5️⃣ 🚂 열차장 & 👑 VIP 직책 선발 및 배분 기준", desc: "• 이기는 주 (Winning Week):\n  - 월~목 열차장/VIP: VS 득점 순위 (RK 1~5 / RK 6~9)\n  - 금~일 VIP: 연맹 기부 순위 (Donate RK 1~3)\n  - 토~일 열차장: R4 지정\n\n• 아끼는 주 (Saving Week):\n  - 화요일 VIP: 소방대장 (Firefighting Leader)\n  - 수요일 VIP: 친절한 이웃 (Good helper)\n  - 목~일 VIP: 연맹 기부 순위 (Donate RK 1~4)\n  - 토~일 열차장: R4 지정" }
+      ],
+      English: [
+        { id: 1, title: "1️⃣ VS Duel & Point Cap Management", desc: "During VS Duel days, if leadership issues a Point Stop (e.g., Cap at 7.2M points) due to diplomatic agreements, stop submitting extra points immediately and save speedups/resources for next week." },
+        { id: 2, title: "2️⃣ Alliance Events Attendance (MG / ZS / Sharks / IceZilla)", desc: "Alliance Exercise (MG) and Zombie Siege (ZS) follow a 3-day alternating schedule between KST 12:00 (ST 01:00) and KST 22:00 (ST 11:00). Please join rally points on time." },
+        { id: 3, title: "3️⃣ Capital War & Battlefield Protocol", desc: "Follow R4 / R5 target markers strictly during Capital War and Desert Battlefield. Do not engage uncoordinated attacks against NAP partners." },
+        { id: 4, title: "4️⃣ Communication & Respect", desc: "Maintain respectful communication across all international timezones. Use built-in game translation or check alliance announcements regularly." },
+        { id: 5, title: "5️⃣ 🚂 Train Master & 👑 VIP Title Allocation Criteria", desc: "• Winning Week:\n  - Mon-Thu Conductor/VIP: VS Rank (RK 1-5 / RK 6-9)\n  - Fri-Sun VIP: Alliance Donation Rank (Donate RK 1-3)\n  - Sat-Sun Conductor: Designated R4\n\n• Saving Week:\n  - Tue VIP: Firefighting Leader\n  - Wed VIP: Good helper\n  - Thu-Sun VIP: Alliance Donation Rank (Donate RK 1-4)\n  - Sat-Sun Conductor: Designated R4" }
+      ],
+      Spanish: [
+        { id: 1, title: "1️⃣ Duelo VS y Límite de Puntos", desc: "Durante los días de duelo VS, si la directiva anuncia un límite de puntos (ej. 7.2M), dejen de sumar puntos inmediatamente y guarden recursos para la próxima semana." },
+        { id: 2, title: "2️⃣ Asistencia a Eventos de la Alianza (MG / ZS / Tiburones / IceZilla)", desc: "El Ejercicio de Alianza (MG) y Asedio Zombie (ZS) siguen un calendario alternado de 3 días. Por favor, únanse a los puntos de reunión a tiempo." },
+        { id: 3, title: "3️⃣ Protocolo de Guerra de Capital y Campo de Batalla", desc: "Sigan estrictamente los marcadores de objetivo de R4 / R5 durante la Guerra de Capital. No ataquen a miembros de alianzas con PNA." },
+        { id: 4, title: "4️⃣ Comunicación y Respeto", desc: "Mantengan una comunicación respetuosa en todas las zonas horarias. Consulten los anuncios de la alianza periódicamente." },
+        { id: 5, title: "5️⃣ 🚂 Criterios de Selección de Maquinista y VIP", desc: "• Semana de Victoria (Winning Week):\n  - Lun-Jue Conductor/VIP: Rangos VS (RK 1-5 / RK 6-9)\n  - Vie-Dom VIP: Donación de Alianza (Donate RK 1-3)\n  - Sáb-Dom Conductor: R4 Designado\n\n• Semana de Ahorro (Saving Week):\n  - Mar VIP: Líder de Bomberos (Firefighting Leader)\n  - Mié VIP: Buen Vecino (Good helper)\n  - Jue-Dom VIP: Donación de Alianza (Donate RK 1-4)\n  - Sáb-Dom Conductor: R4 Designado" }
+      ]
+    };
+
+    const initialConductorVipData = {
+      Korean: {
+        trainMaster: { name: "Derek", title: "🚂 이번 주 열차장 (Train Master)", desc: "철도 배분 및 연맹 무장 열차 운행 수호자" },
+        vipPerson: { name: "Calmee", title: "👑 이번 주 VIP (Most Esteemed VIP)", desc: "연맹 최우선 VIP 보상 및 기여 공로자" }
+      },
+      English: {
+        trainMaster: { name: "Derek", title: "🚂 Weekly Train Master (Sovereign Conductor)", desc: "Master of the Iron Rails & Dispatcher of Alliance Express Trains" },
+        vipPerson: { name: "Calmee", title: "👑 Weekly VIP (Most Esteemed VIP)", desc: "Alliance Priority VIP & Radiant Champion of Might" }
+      },
+      Spanish: {
+        trainMaster: { name: "Derek", title: "🚂 Maquinista Semanal (Train Master)", desc: "Maestro de las Vías Férreas y Despachador de Trenes" },
+        vipPerson: { name: "Calmee", title: "👑 VIP Semanal Distinguido", desc: "VIP de Prioridad de la Alianza y Campeón" }
+      }
+    };
+
+    const initialWeeklyAssignments = {
+      winning: [
+        { day: 'Mon', conductor: 'VS RK 1', vip: 'VS RK 6' },
+        { day: 'Tue', conductor: 'VS RK 2', vip: 'VS RK 7' },
+        { day: 'Wed', conductor: 'VS RK 3', vip: 'VS RK 8' },
+        { day: 'Thu', conductor: 'VS RK 4', vip: 'VS RK 9' },
+        { day: 'Fri', conductor: 'VS RK 5', vip: '기부 (Donate) RK 1' },
+        { day: 'Sat', conductor: 'R4', vip: '기부 (Donate) RK 2' },
+        { day: 'Sun', conductor: 'R4', vip: '기부 (Donate) RK 3' }
+      ],
+      saving: [
+        { day: 'Mon', conductor: '-', vip: '-' },
+        { day: 'Tue', conductor: '-', vip: '소방대장 (Firefighting Leader)' },
+        { day: 'Wed', conductor: '-', vip: '친절한 이웃 (Good helper)' },
+        { day: 'Thu', conductor: '-', vip: '기부 (Donate) RK 1' },
+        { day: 'Fri', conductor: '-', vip: '기부 (Donate) RK 2' },
+        { day: 'Sat', conductor: 'R4', vip: '기부 (Donate) RK 3' },
+        { day: 'Sun', conductor: 'R4', vip: '기부 (Donate) RK 4' }
+      ]
+    };
+
+    const initialTodayTasksData = {
+      Korean: [
+        { id: 1, text: "1. ⚔️ VS 무조건 이기기! (Point Target Max)", isMustWin: true, themeBg: "bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 text-black border-2 border-yellow-200 shadow-lg font-medium" },
+        { id: 2, text: "2. 🚂 열차장 / 👑 VIP", isMustWin: false, themeBg: "bg-gradient-to-r from-purple-950/90 to-indigo-900/90 border border-purple-500/80 text-purple-100" },
+        { id: 3, text: "3. 📡 레이더 미션 및 데일리 퀘스트 완수", isMustWin: false, themeBg: "bg-gradient-to-r from-emerald-900/90 to-teal-900/90 border border-emerald-500/80 text-emerald-100" },
+        { id: 4, text: "4. 🚂 무장 열차 출발 및 약탈 기회 활용", isMustWin: false, themeBg: "bg-gradient-to-r from-cyan-950/90 to-blue-900/90 border border-cyan-500/80 text-cyan-100" }
+      ],
+      English: [
+        { id: 1, text: "1. ⚔️ MUST WIN VS DUEL TODAY! (Push All Points)", isMustWin: true, themeBg: "bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 text-black border-2 border-yellow-200 shadow-lg font-medium" },
+        { id: 2, text: "2. 🚂 Train Master / 👑 VIP", isMustWin: false, themeBg: "bg-gradient-to-r from-purple-950/90 to-indigo-900/90 border border-purple-500/80 text-purple-100" },
+        { id: 3, text: "3. 📡 Complete All Daily Radar Tasks & Dailies", isMustWin: false, themeBg: "bg-gradient-to-r from-emerald-900/90 to-teal-900/90 border border-emerald-500/80 text-emerald-100" },
+        { id: 4, text: "4. 🚂 Dispatch & Loot Armed Trains On Schedule", isMustWin: false, themeBg: "bg-gradient-to-r from-cyan-950/90 to-blue-900/90 border border-cyan-500/80 text-cyan-100" }
+      ],
+      Spanish: [
+        { id: 1, text: "1. ⚔️ ¡GANAR EL DUELO VS A TODA COSTA HOY!", isMustWin: true, themeBg: "bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-600 text-black border-2 border-yellow-200 shadow-lg font-medium" },
+        { id: 2, text: "2. 🚂 Maquinista / 👑 VIP", isMustWin: false, themeBg: "bg-gradient-to-r from-purple-950/90 to-indigo-900/90 border border-purple-500/80 text-purple-100" },
+        { id: 3, text: "3. 📡 Completar Misiones de Radar y Diarias", isMustWin: false, themeBg: "bg-gradient-to-r from-emerald-900/90 to-teal-900/90 border border-emerald-500/80 text-emerald-100" },
+        { id: 4, text: "4. 🚂 Despachar y Saquear Trenes Armados", isMustWin: false, themeBg: "bg-gradient-to-r from-cyan-950/90 to-blue-900/90 border border-cyan-500/80 text-cyan-100" }
+      ]
+    };
+
+    function App() {
+      const realToday = new Date();
+      const formatDateKeyStr = (d) => {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const todayKeyStr = formatDateKeyStr(realToday);
+
+      const [viewMode, setViewMode] = useState('today');
+      const [currentDate, setCurrentDate] = useState(new Date(realToday.getFullYear(), realToday.getMonth(), 1));
+      const [saveStatusMsg, setSaveStatusMsg] = useState('');
+      const [displayTzMode, setDisplayTzMode] = useState('LOCAL');
+      
+      const [selectedDateKey, setSelectedDateKey] = useState(todayKeyStr);
+
+      const [ruleLanguage, setRuleLanguage] = useState('Korean');
+      const [allianceRules, setAllianceRules] = useState(() => {
+        try {
+          const savedRules = localStorage.getItem('lastwar_rules_v3');
+          return savedRules ? JSON.parse(savedRules) : initialAllianceRules;
+        } catch(e) {
+          return initialAllianceRules;
+        }
+      });
+
+      const [conductorLanguage, setConductorLanguage] = useState('Korean');
+      const [conductorVipData, setConductorVipData] = useState(() => {
+        try {
+          const savedConductor = localStorage.getItem('lastwar_conductor_v3');
+          return savedConductor ? JSON.parse(savedConductor) : initialConductorVipData;
+        } catch(e) {
+          return initialConductorVipData;
+        }
+      });
+
+      const [weeklyAssignments, setWeeklyAssignments] = useState(() => {
+        try {
+          const savedAssignments = localStorage.getItem('lastwar_weekly_assignments_v1');
+          return savedAssignments ? JSON.parse(savedAssignments) : initialWeeklyAssignments;
+        } catch(e) {
+          return initialWeeklyAssignments;
+        }
+      });
+
+      const [todayTaskLang, setTodayTaskLang] = useState('Korean');
+      const [todayTasksData, setTodayTasksData] = useState(() => {
+        try {
+          const savedTasks = localStorage.getItem('lastwar_today_tasks_v2');
+          return savedTasks ? JSON.parse(savedTasks) : initialTodayTasksData;
+        } catch(e) {
+          return initialTodayTasksData;
+        }
+      });
+
+      // Modals
+      const [taskModalState, setTaskModalState] = useState({
+        isOpen: false,
+        taskId: null,
+        text: '',
+        isMustWin: false
+      });
+
+      const [ruleModalState, setRuleModalState] = useState({
+        isOpen: false,
+        ruleIndex: null,
+        title: '',
+        desc: ''
+      });
+
+      const [conductorModalState, setConductorModalState] = useState({
+        isOpen: false,
+        type: 'trainMaster', // 'trainMaster' or 'vipPerson'
+        name: '',
+        title: '',
+        desc: ''
+      });
+
+      // Interactive Table Cell Modal State
+      const [weeklyTableModalState, setWeeklyTableModalState] = useState({
+        isOpen: false,
+        weekType: 'winning', // 'winning' or 'saving'
+        dayIndex: 0,
+        dayLabel: 'Mon',
+        conductor: '',
+        vip: ''
+      });
+
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      const calendarContainerRef = useRef(null);
+
+      useEffect(() => {
+        const timer = setTimeout(() => {
+          const targetKey = selectedDateKey || todayKeyStr;
+          const todayElement = document.getElementById(`day-card-${targetKey}`) || document.getElementById(`day-card-${todayKeyStr}`);
+          if (todayElement) {
+            todayElement.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+          }
+        }, 150);
+        return () => clearTimeout(timer);
+      }, [viewMode, currentDate]);
+
+      const daysOfWeek = [
+        { en: 'MON', ko: '월' },
+        { en: 'TUE', ko: '화' },
+        { en: 'WED', ko: '수' },
+        { en: 'THU', ko: '목' },
+        { en: 'FRI', ko: '금' },
+        { en: 'SAT', ko: '토' },
+        { en: 'SUN', ko: '일' }
+      ];
+
+      const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
+      const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
+
+      const getDaysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();
+      const getFirstDayOfMonth = (y, m) => {
+        let day = new Date(y, m, 1).getDay();
+        return (day + 6) % 7;
+      };
+
+      const daysInMonth = getDaysInMonth(year, month);
+      const firstDay = getFirstDayOfMonth(year, month);
+      const blanks = Array.from({ length: firstDay }, (_, i) => i);
+      const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+
+      const timePresets = [
+        { label: "Evening (KST 22:00 -> ST 11:00)", value: timeEvening },
+        { label: "Day (KST 12:00 -> ST 01:00)", value: timeDay },
+        { label: "Reset (RESET 11:00 -> ST 00:00)", value: timeReset },
+        { label: "SVS (KST 23:00 -> ST 12:00)", value: "KST 23:00" },
+        { label: "Meteorite (KST 11:15 -> ST 00:15)", value: timeMeteoriteMorning },
+        { label: "Meteorite (KST 23:00 -> ST 12:00)", value: timeMeteoriteNight }
+      ];
+
+      const titlePresets = [
+        "🔴 군사훈련 (MG)",
+        "🔵 좀비공성 (ZS)",
+        "🟣 상어비행선 (SK)",
+        "🟣 아이질라 (IZ)",
+        "☄️ Meteorite 운철전 (ME)",
+        "⚔️ SVS서버전 (SVS)"
+      ];
+
+      const [events, setEvents] = useState(() => {
+        try {
+          const saved = localStorage.getItem('lastwar_events_v10');
+          return saved ? JSON.parse(saved) : initialDefaultEvents;
+        } catch(e) {
+          return initialDefaultEvents;
+        }
+      });
+
+      const updateEventsState = (newEvents) => {
+        setEvents(newEvents);
+        try {
+          localStorage.setItem('lastwar_events_v10', JSON.stringify(newEvents));
+        } catch(e) {
+          console.error(e);
+        }
+      };
+
+      const handleSaveOnlyR4 = () => {
+        try {
+          localStorage.setItem('lastwar_events_v10', JSON.stringify(events));
+          localStorage.setItem('lastwar_rules_v3', JSON.stringify(allianceRules));
+          localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(todayTasksData));
+          localStorage.setItem('lastwar_conductor_v3', JSON.stringify(conductorVipData));
+          localStorage.setItem('lastwar_weekly_assignments_v1', JSON.stringify(weeklyAssignments));
+          setSaveStatusMsg('✅ SAVE R4 ONLY Saved!');
+          setTimeout(() => setSaveStatusMsg(''), 2500);
+        } catch(e) {
+          setSaveStatusMsg('❌ Save Error');
+        }
+      };
+
+      // Task Handlers
+      const openTaskModal = (task) => {
+        setTaskModalState({
+          isOpen: true,
+          taskId: task.id,
+          text: task.text,
+          isMustWin: task.isMustWin || false
+        });
+      };
+
+      const closeTaskModal = () => {
+        setTaskModalState(prev => ({ ...prev, isOpen: false }));
+      };
+
+      const handleSaveTaskModal = () => {
+        const { taskId, text, isMustWin } = taskModalState;
+        if (!text.trim()) return;
+
+        const updated = {};
+        ['Korean', 'English', 'Spanish'].forEach(lang => {
+          const langList = todayTasksData[lang] || [];
+          updated[lang] = langList.map(t => t.id === taskId ? { ...t, text, isMustWin } : t);
+        });
+        
+        setTodayTasksData(updated);
+        try { localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(updated)); } catch(e) {}
+        closeTaskModal();
+      };
+
+      const handleDeleteTaskModal = () => {
+        const { taskId } = taskModalState;
+        const updated = {};
+        ['Korean', 'English', 'Spanish'].forEach(lang => {
+          const langList = todayTasksData[lang] || [];
+          updated[lang] = langList.filter(t => t.id !== taskId);
+        });
+
+        setTodayTasksData(updated);
+        try { localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(updated)); } catch(e) {}
+        closeTaskModal();
+      };
+
+      const addTodayTaskItem = () => {
+        const newId = Date.now();
+        const themes = [
+          "bg-gradient-to-r from-purple-900/90 to-indigo-900/90 border border-purple-500/80 text-purple-100",
+          "bg-gradient-to-r from-rose-900/90 to-red-900/90 border border-rose-500/80 text-rose-100",
+          "bg-gradient-to-r from-emerald-900/90 to-teal-900/90 border border-emerald-500/80 text-emerald-100"
+        ];
+        const randomTheme = themes[Math.floor(Math.random() * themes.length)];
+        const newTask = {
+          id: newId,
+          text: "🆕 새로운 작전 할일 항목 (터치하여 수정)",
+          isMustWin: false,
+          themeBg: randomTheme
+        };
+
+        const updated = {};
+        ['Korean', 'English', 'Spanish'].forEach(lang => {
+          const langList = todayTasksData[lang] || [];
+          updated[lang] = [...langList, { ...newTask }];
+        });
+
+        setTodayTasksData(updated);
+        try { localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(updated)); } catch(e) {}
+      };
+
+      const removeLastTodayTaskItem = () => {
+        const currentList = todayTasksData[todayTaskLang] || [];
+        if (currentList.length <= 1) return;
+        const lastTaskId = currentList[currentList.length - 1].id;
+
+        const updated = {};
+        ['Korean', 'English', 'Spanish'].forEach(lang => {
+          const langList = todayTasksData[lang] || [];
+          updated[lang] = langList.filter(t => t.id !== lastTaskId);
+        });
+
+        setTodayTasksData(updated);
+        try { localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(updated)); } catch(e) {}
+      };
+
+      // Rule Handlers
+      const openRuleModal = (rule, idx) => {
+        setRuleModalState({
+          isOpen: true,
+          ruleIndex: idx,
+          title: rule.title,
+          desc: rule.desc
+        });
+      };
+
+      const closeRuleModal = () => {
+        setRuleModalState(prev => ({ ...prev, isOpen: false }));
+      };
+
+      const handleSaveRuleModal = () => {
+        const { ruleIndex, title, desc } = ruleModalState;
+        if (!title.trim()) return;
+
+        const langRules = [...(allianceRules[ruleLanguage] || [])];
+        if (ruleIndex !== null && langRules[ruleIndex]) {
+          langRules[ruleIndex] = { ...langRules[ruleIndex], title, desc };
+        }
+        
+        const updatedRules = { ...allianceRules, [ruleLanguage]: langRules };
+        setAllianceRules(updatedRules);
+        try { localStorage.setItem('lastwar_rules_v3', JSON.stringify(updatedRules)); } catch(e) {}
+        closeRuleModal();
+      };
+
+      const handleDeleteRuleModal = () => {
+        const { ruleIndex } = ruleModalState;
+        if (ruleIndex === null) return;
+
+        const langRules = [...(allianceRules[ruleLanguage] || [])];
+        langRules.splice(ruleIndex, 1);
+
+        const updatedRules = { ...allianceRules, [ruleLanguage]: langRules };
+        setAllianceRules(updatedRules);
+        try { localStorage.setItem('lastwar_rules_v3', JSON.stringify(updatedRules)); } catch(e) {}
+        closeRuleModal();
+      };
+
+      const addRuleItem = (lang) => {
+        const newId = Date.now();
+        const newRule = { id: newId, title: "🆕 New Rule / 새 규칙 (터치하여 수정)", desc: "터치하거나 클릭하여 자세한 규칙 내용을 입력하세요..." };
+        const updatedRules = { ...allianceRules, [lang]: [...(allianceRules[lang] || []), newRule] };
+        setAllianceRules(updatedRules);
+        try { localStorage.setItem('lastwar_rules_v3', JSON.stringify(updatedRules)); } catch(e) {}
+      };
+
+      // Conductor / VIP Modal Handlers
+      const openConductorModal = (type) => {
+        const targetData = conductorVipData[conductorLanguage]?.[type] || initialConductorVipData.Korean[type];
+        setConductorModalState({
+          isOpen: true,
+          type,
+          name: targetData.name || '',
+          title: targetData.title || '',
+          desc: targetData.desc || ''
+        });
+      };
+
+      const closeConductorModal = () => {
+        setConductorModalState(prev => ({ ...prev, isOpen: false }));
+      };
+
+      const handleSaveConductorModal = () => {
+        const { type, name, title, desc } = conductorModalState;
+        if (!name.trim()) return;
+
+        const updated = { ...conductorVipData };
+        ['Korean', 'English', 'Spanish'].forEach(lang => {
+          if (!updated[lang]) updated[lang] = { ...initialConductorVipData[lang] };
+          updated[lang][type] = {
+            name,
+            title: title || updated[lang][type]?.title || '',
+            desc: desc || updated[lang][type]?.desc || ''
+          };
+        });
+
+        setConductorVipData(updated);
+        try {
+          localStorage.setItem('lastwar_conductor_v3', JSON.stringify(updated));
+        } catch(e) {}
+        closeConductorModal();
+      };
+
+      // Interactive Table Cell Modal Handlers (Weekly Train / VIP Assignments)
+      const openWeeklyTableModal = (weekType, idx) => {
+        const targetList = weeklyAssignments[weekType] || initialWeeklyAssignments[weekType];
+        const item = targetList[idx];
+        setWeeklyTableModalState({
+          isOpen: true,
+          weekType,
+          dayIndex: idx,
+          dayLabel: item.day,
+          conductor: item.conductor,
+          vip: item.vip
+        });
+      };
+
+      const closeWeeklyTableModal = () => {
+        setWeeklyTableModalState(prev => ({ ...prev, isOpen: false }));
+      };
+
+      const handleSaveWeeklyTableModal = () => {
+        const { weekType, dayIndex, conductor, vip } = weeklyTableModalState;
+        const updated = { ...weeklyAssignments };
+        updated[weekType] = [...(updated[weekType] || initialWeeklyAssignments[weekType])];
+        updated[weekType][dayIndex] = {
+          ...updated[weekType][dayIndex],
+          conductor: conductor.trim() || '-',
+          vip: vip.trim() || '-'
+        };
+
+        setWeeklyAssignments(updated);
+        try {
+          localStorage.setItem('lastwar_weekly_assignments_v1', JSON.stringify(updated));
+        } catch(e) {}
+        closeWeeklyTableModal();
+      };
+
+      // Event Modal
+      const [modalState, setModalState] = useState({
+        isOpen: false,
+        dateKey: '',
+        eventIndex: null,
+        title: '',
+        time: '',
+        selectedPresetIndex: null
+      });
+
+      const togglePreset = (pIdx) => {
+        if (modalState.selectedPresetIndex === pIdx) {
+          setModalState(prev => ({ ...prev, selectedPresetIndex: null, time: '' }));
+        } else {
+          setModalState(prev => ({ ...prev, selectedPresetIndex: pIdx, time: timePresets[pIdx].value }));
+        }
+      };
+
+      const toggleTitlePreset = (pTitle) => {
+        const isSaturday = new Date(modalState.dateKey).getDay() === 6;
+        if (modalState.title === pTitle) {
+          setModalState(prev => ({ ...prev, title: '' }));
+        } else {
+          let autoTime = modalState.time;
+          let autoPresetIdx = modalState.selectedPresetIndex;
+          let titleToSet = pTitle;
+
+          if (isSaturday && (pTitle.includes("MG") || pTitle.includes("군사"))) {
+            autoTime = timePresets[0].value;
+            autoPresetIdx = 0;
+            titleToSet = "🔴 군사훈련 (MG) [토요일 22시]";
+          } else if (isSaturday && (pTitle.includes("ZS") || pTitle.includes("좀비"))) {
+            autoTime = timePresets[0].value;
+            autoPresetIdx = 0;
+            titleToSet = "🔵 좀비공성 (ZS) [토요일 22시]";
+          } else if (pTitle.includes("Meteorite") || pTitle.includes("운철전")) {
+            autoTime = timeMeteoriteMorning;
+            autoPresetIdx = 4;
+          } else if (pTitle.includes("SVS")) {
+            autoTime = "KST 23:00";
+            autoPresetIdx = 3;
+          }
+
+          setModalState(prev => ({
+            ...prev,
+            title: titleToSet,
+            time: autoTime,
+            selectedPresetIndex: autoPresetIdx
+          }));
+        }
+      };
+
+      const shiftModalTime = (deltaMinutes) => {
+        setModalState(prev => ({ ...prev, time: adjustKstTimeString(prev.time, deltaMinutes) }));
+      };
+
+      const openEditModal = (e, dateKey, idx) => {
+        e.stopPropagation();
+        const evt = events[dateKey][idx];
+        const matchIdx = timePresets.findIndex(p => p.value === evt.time);
+        setModalState({
+          isOpen: true,
+          dateKey,
+          eventIndex: idx,
+          title: evt.title,
+          time: evt.time,
+          selectedPresetIndex: matchIdx !== -1 ? matchIdx : null
+        });
+      };
+
+      const openAddModal = (e, dateKey) => {
+        e.stopPropagation();
+        const isSaturday = new Date(dateKey).getDay() === 6;
+        setModalState({
+          isOpen: true,
+          dateKey,
+          eventIndex: null,
+          title: isSaturday ? '🔴 군사훈련 (MG) [토요일 22시]' : '🔴 군사훈련 (MG)',
+          time: timePresets[0].value,
+          selectedPresetIndex: 0
+        });
+      };
+
+      const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
+
+      const handleSaveModal = () => {
+        let { dateKey, eventIndex, title, time } = modalState;
+        if (!title.trim()) return;
+
+        const isSaturday = new Date(dateKey).getDay() === 6;
+        if (isSaturday && (title.includes("MG") || title.includes("군사") || title.includes("ZS") || title.includes("좀비")) && time.includes("12:00")) {
+          time = timePresets[0].value;
+        }
+
+        const info = getEventBadgeInfo(title);
+        const dayList = [...(events[dateKey] || [])];
+        if (eventIndex !== null) {
+          dayList[eventIndex] = { type: info.type, title, time };
+        } else {
+          dayList.push({ type: info.type, title, time });
+        }
+
+        const updatedEvents = { ...events, [dateKey]: dayList };
+        updateEventsState(updatedEvents);
+        closeModal();
+      };
+
+      const handleDeleteModal = () => {
+        const { dateKey, eventIndex } = modalState;
+        if (eventIndex === null) return;
+
+        const dayList = [...(events[dateKey] || [])];
+        dayList.splice(eventIndex, 1);
+
+        const updatedEvents = { ...events, [dateKey]: dayList };
+        updateEventsState(updatedEvents);
+        closeModal();
+      };
+
+      let targetTimelineDateKey = selectedDateKey || todayKeyStr;
+      if (!events[targetTimelineDateKey] || events[targetTimelineDateKey].length === 0) {
+        if (events[todayKeyStr] && events[todayKeyStr].length > 0) {
+          targetTimelineDateKey = todayKeyStr;
+        } else {
+          let testD = new Date(realToday);
+          for (let i = 1; i <= 30; i++) {
+            testD.setDate(testD.getDate() + 1);
+            const k = formatDateKeyStr(testD);
+            if (events[k] && events[k].length > 0) {
+              targetTimelineDateKey = k;
+              break;
+            }
+          }
+          if (!targetTimelineDateKey) targetTimelineDateKey = todayKeyStr;
+        }
+      }
+
+      const targetTimelineEvents = events[targetTimelineDateKey] || [];
+      const slots2h = Array.from({ length: 12 }, (_, i) => i * 2);
+
+      const handleDayCardClick = (dateKey) => {
+        setSelectedDateKey(dateKey);
+      };
+
+      return (
+        <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-start p-2 sm:p-4 text-gray-100 font-normal">
+          
+          <div className="w-full max-w-6xl bg-gray-900 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden border border-gray-800 flex flex-col relative">
+            
+            {/* Header Area */}
+            <div className="flex flex-col md:flex-row items-center justify-between px-3 py-3 sm:px-8 sm:py-4 border-b border-gray-800 bg-gray-900 gap-3">
+              <div className="w-full md:w-auto flex flex-col items-center md:items-start gap-2">
+                
+                <div className="w-full flex justify-between md:justify-start items-center gap-2">
+                  <div className="border-2 border-amber-400/80 bg-gray-950/90 shadow-xl shadow-amber-500/10 rounded-2xl px-5 sm:px-8 py-2 sm:py-2.5 text-center">
+                    <h1 className="text-xl sm:text-3xl text-amber-300 tracking-tight font-medium">
+                      ONEH Monthly Event Schedule
+                    </h1>
+                  </div>
+
+                  {/* SAVE R4 ONLY Button Positioned at Top Right on Mobile */}
+                  <button
+                    onClick={handleSaveOnlyR4}
+                    className="md:hidden text-xs px-3 py-1 bg-pink-600 hover:bg-pink-500 active:bg-pink-700 text-white rounded-full shadow-md shadow-pink-600/30 transition-all flex items-center gap-1 shrink-0 border border-pink-400/30 font-normal"
+                    title="SAVE R4 ONLY"
+                  >
+                    <span>💾</span>
+                    <span>SAVE R4 ONLY</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap justify-center md:justify-start pt-1">
+                  
+                  {/* Desktop SAVE R4 ONLY */}
+                  <button
+                    onClick={handleSaveOnlyR4}
+                    className="hidden md:flex text-xs px-3 py-1 bg-pink-600 hover:bg-pink-500 active:bg-pink-700 text-white rounded-full shadow-md shadow-pink-600/30 transition-all items-center gap-1 shrink-0 border border-pink-400/30 font-normal"
+                    title="SAVE R4 ONLY"
+                  >
+                    <span>💾</span>
+                    <span>SAVE R4 ONLY</span>
+                  </button>
+
+                  {/* Tab Navigation Buttons */}
+                  <div className="flex items-center gap-1 bg-gray-950 p-1 rounded-full border border-gray-800 shrink-0 flex-wrap">
+                    <button
+                      onClick={() => setViewMode('today')}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all flex items-center gap-1 ${
+                        viewMode === 'today' 
+                          ? 'bg-amber-500 text-black shadow-md font-medium' 
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                      }`}
+                    >
+                      <span>📋</span>
+                      <span>오늘의 할일(TODAY)</span>
+                    </button>
+
+                    <button
+                      onClick={() => setViewMode('grid')}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all ${
+                        viewMode === 'grid' 
+                          ? 'bg-pink-600 text-white shadow-md font-medium' 
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                      }`}
+                    >
+                      월(MONTHLY)
+                    </button>
+
+                    <button
+                      onClick={() => setViewMode('agenda')}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all ${
+                        viewMode === 'agenda' 
+                          ? 'bg-pink-600 text-white shadow-md font-medium' 
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                      }`}
+                    >
+                      일(DAILY)
+                    </button>
+
+                    <button
+                      onClick={() => setViewMode('rules')}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all flex items-center gap-1 ${
+                        viewMode === 'rules' 
+                          ? 'bg-cyan-600 text-white shadow-md font-medium' 
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                      }`}
+                    >
+                      <span>📜</span>
+                      <span>연맹규칙(ONEH RULES)</span>
+                    </button>
+
+                    <button
+                      onClick={() => setViewMode('conductor')}
+                      className={`text-[11px] px-2.5 py-0.5 rounded-full transition-all flex items-center gap-1 ${
+                        viewMode === 'conductor' 
+                          ? 'bg-purple-600 text-white shadow-md font-medium' 
+                          : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                      }`}
+                    >
+                      <span>🚂</span>
+                      <span>열차장(TRAIN)</span>
+                    </button>
+                  </div>
+
+                  {saveStatusMsg && (
+                    <span className="text-xs font-normal text-pink-300 animate-pulse bg-pink-950/80 border border-pink-800/50 px-2 py-0.5 rounded-md shrink-0">
+                      {saveStatusMsg}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Month Selector Controls */}
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 bg-gray-800/80 p-1 rounded-xl border border-gray-700">
+                  <button onClick={prevMonth} className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors text-gray-200">
+                    ◀
+                  </button>
+                  <h2 className="text-xs sm:text-sm font-medium text-white w-24 text-center">
+                    {year}. {String(month + 1).padStart(2, '0')}
+                  </h2>
+                  <button onClick={nextMonth} className="p-1.5 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors text-gray-200">
+                    ▶
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Timescale Widget */}
+            <div className="px-3 py-3 sm:px-6 sm:py-4 bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 border-b border-blue-800/60 flex flex-col items-center justify-center gap-3">
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <span className="text-cyan-300 font-normal text-xs sm:text-sm tracking-wider flex items-center gap-1.5 bg-slate-900/80 px-3 py-1 rounded-full border border-cyan-500/30">
+                  <span>🎯</span>
+                  <span className="text-amber-300 font-medium">{targetTimelineDateKey}</span>
+                  {targetTimelineDateKey === todayKeyStr && (
+                    <span className="text-[10px] bg-amber-500 text-black px-1.5 py-0.2 rounded-md font-bold">TODAY</span>
+                  )}
+                </span>
+
+                <span className="text-cyan-300 font-normal text-xs sm:text-sm tracking-wider flex items-center gap-1.5">
+                  <span>⚡</span>
+                  <span className={displayTzMode === 'SERVER' ? 'text-cyan-200 font-medium underline decoration-cyan-400 decoration-2' : 'font-medium'}>
+                    {displayTzMode === 'LOCAL' ? '현지 시간 (Local Time)' : 'Server time'}
+                  </span>
+                </span>
+                
+                <button 
+                  onClick={() => setDisplayTzMode(prev => prev === 'LOCAL' ? 'SERVER' : 'LOCAL')}
+                  className="bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-normal px-2.5 py-0.5 rounded-md border border-cyan-300 shadow flex items-center gap-1 transition-all active:scale-95"
+                >
+                  <span>⇄</span>
+                  <span>전환(Change)</span>
+                </button>
+              </div>
+
+              <div className="w-full max-w-3xl bg-slate-900/90 p-2.5 rounded-xl border border-cyan-500/40 shadow-inner flex flex-col gap-2">
+                <div className="grid grid-cols-12 gap-0.5 sm:gap-1 w-full bg-slate-950 p-1 rounded-lg border border-slate-800">
+                  {slots2h.map((startH, sIdx) => {
+                    let isSlotActive = false;
+                    let activeColorClass = "";
+
+                    targetTimelineEvents.forEach(evt => {
+                      const times = calculateAllTimezonesFromKST(evt.time);
+                      const checkH = (displayTzMode === 'LOCAL') ? times.kstStartHour : times.stStartHour;
+                      if (startH <= checkH && checkH < startH + 2) {
+                        isSlotActive = true;
+                        const info = getEventBadgeInfo(evt.title);
+                        if (info.type === 'zs') activeColorClass = "bg-blue-600 border-blue-400 shadow-md shadow-blue-600/50 animate-pulse";
+                        else if (info.type === 'mg') activeColorClass = "bg-red-600 border-red-400 shadow-md shadow-red-600/50 animate-pulse";
+                        else activeColorClass = "bg-purple-600 border-purple-400 shadow-md shadow-purple-600/50 animate-pulse";
+                      }
+                    });
+
+                    return (
+                      <div 
+                        key={sIdx} 
+                        className={`h-4 sm:h-5 rounded sm:rounded-md border flex items-center justify-center transition-all ${
+                          isSlotActive ? activeColorClass : "bg-slate-800/80 border-slate-700/60"
+                        }`}
+                        title={`${String(startH).padStart(2, '0')}:00 ~ ${String(startH+2).padStart(2, '0')}:00`}
+                      >
+                        <span className="text-[7px] sm:text-[9px] font-normal text-white/90">
+                          {startH}h
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-2 w-full pt-1">
+                  {targetTimelineEvents.length > 0 ? (
+                    targetTimelineEvents.map((evt, eIdx) => {
+                      const info = getEventBadgeInfo(evt.title);
+                      const times = calculateAllTimezonesFromKST(evt.time);
+                      const displayDateParts = targetTimelineDateKey.split('-');
+                      const shortDateStr = `${displayDateParts[1]}/${displayDateParts[2]}`;
+
+                      return (
+                        <div 
+                          key={eIdx}
+                          onClick={(e) => openEditModal(e, targetTimelineDateKey, eIdx)}
+                          className={`flex-1 min-w-[210px] max-w-xs h-[88px] border-2 rounded-xl p-2 flex flex-col items-center justify-center text-center shadow-md relative cursor-pointer hover:scale-[1.02] transition-transform ${
+                            info.type === 'zs' ? 'bg-blue-950/90 border-blue-500' :
+                            info.type === 'mg' ? 'bg-red-950/90 border-red-500' : 'bg-purple-950/90 border-purple-500'
+                          }`}
+                        >
+                          <span className="text-cyan-300 text-[10px] font-normal leading-none mb-0.5">📅 {shortDateStr}</span>
+
+                          <div className="text-base sm:text-lg font-bold text-amber-200 tracking-tight my-0.5 flex items-center gap-1.5 leading-snug">
+                            <span>{info.icon}</span>
+                            <span className="drop-shadow-md">{info.label}</span>
+                          </div>
+
+                          <div className="flex items-center justify-center gap-2 text-[11px] text-gray-300 font-normal leading-tight">
+                            {displayTzMode === 'SERVER' ? (
+                              <React.Fragment>
+                                <span className="text-cyan-200 font-medium">🎯 {times.st}</span>
+                                <span className="text-gray-400">({times.kst})</span>
+                              </React.Fragment>
+                            ) : (
+                              <React.Fragment>
+                                <span className="text-white font-medium">{times.kst}</span>
+                                <span className="text-cyan-300">🎯 {times.st}</span>
+                              </React.Fragment>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="text-xs text-gray-400 font-normal py-1">
+                      {targetTimelineDateKey} 에 예정된 이벤트가 없습니다.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Index Sub Bar */}
+            <div className="px-2 py-2 bg-gray-900 border-b border-gray-800 flex items-center justify-center">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-1 max-w-full justify-start sm:justify-center">
+                <span className="text-[10px] text-gray-400 font-normal uppercase tracking-wider shrink-0 mr-0.5">Index:</span>
+                
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-red-500 to-rose-700 text-white flex items-center justify-center font-medium text-[9px] shadow">MG</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">군사훈련</span>
+                </span>
+
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-blue-500 to-indigo-700 text-white flex items-center justify-center font-medium text-[9px] shadow">ZS</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">좀비공성</span>
+                </span>
+
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-purple-500 to-fuchsia-700 text-white flex items-center justify-center font-medium text-[9px] shadow">SK</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">상어비행선</span>
+                </span>
+
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-teal-400 to-emerald-700 text-white flex items-center justify-center font-medium text-[9px] shadow">IZ</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">아이질라</span>
+                </span>
+
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-amber-400 to-yellow-600 text-black flex items-center justify-center font-medium text-[9px] shadow">ME</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">운철전</span>
+                </span>
+
+                <span className="bg-gray-950/90 border border-gray-800 px-2 py-1 rounded-xl flex items-center gap-1 shrink-0 shadow-sm">
+                  <span className="w-5 h-5 rounded-full bg-gradient-to-br from-rose-500 to-red-700 text-white flex items-center justify-center font-medium text-[8px] shadow">SVS</span>
+                  <span className="text-[10.5px] text-gray-200 font-normal">서버전</span>
+                </span>
+              </div>
+            </div>
+
+            {/* View Container */}
+            <div 
+              ref={calendarContainerRef}
+              className="p-2 sm:p-5 bg-gray-950/60 overflow-x-auto overflow-y-auto w-full max-h-[750px] no-scrollbar touch-pan-x touch-pan-y"
+            >
+              
+              {/* 1. Today To-Do View */}
+              {viewMode === 'today' && (
+                <div id={`day-card-${selectedDateKey}`} className="max-w-3xl mx-auto py-2 w-full overflow-x-auto no-scrollbar">
+                  <div className="bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 border-2 border-amber-500/80 rounded-2xl p-3.5 sm:p-6 shadow-2xl flex flex-col gap-4 ring-1 ring-amber-400/30 w-full min-w-[300px]">
+                    
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-amber-500/30 pb-3 gap-3 w-full">
+                      <div className="flex items-center gap-2 flex-wrap max-w-full">
+                        <span className="text-xl sm:text-2xl">📋</span>
+                        <div className="flex flex-col">
+                          <h3 className="text-base sm:text-xl text-amber-200 font-medium flex items-center gap-2 flex-wrap">
+                            <span>
+                              {todayTaskLang === 'Korean' ? "오늘의 할일" : 
+                               todayTaskLang === 'Spanish' ? "Lista de Tareas Diarias de la Alianza" : 
+                               "Daily Alliance Operational To-Do"}
+                            </span>
+                            {selectedDateKey === todayKeyStr ? (
+                              <span className="text-[9px] bg-amber-500/80 text-black px-1.5 py-0.2 rounded font-semibold tracking-tight">TODAY</span>
+                            ) : (
+                              <button 
+                                onClick={() => setSelectedDateKey(todayKeyStr)}
+                                className="text-[9px] bg-cyan-600 hover:bg-cyan-500 text-white px-2 py-0.2 rounded-full font-normal shadow transition-all"
+                              >
+                                Today
+                              </button>
+                            )}
+                          </h3>
+
+                          {/* Date Navigation Bar */}
+                          <div className="flex items-center gap-2 mt-1 flex-wrap">
+                            <button
+                              onClick={() => {
+                                const [y, m, d] = selectedDateKey.split('-').map(Number);
+                                const dateObj = new Date(y, m - 1, d);
+                                dateObj.setDate(dateObj.getDate() - 1);
+                                setSelectedDateKey(formatDateKeyStr(dateObj));
+                              }}
+                              className="w-6 h-6 bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 rounded-lg flex items-center justify-center border border-amber-500/50 text-xs font-normal transition-all active:scale-95"
+                              title="이전 날짜"
+                            >
+                              ◀
+                            </button>
+
+                            <span className="text-xs text-amber-300 font-medium">
+                              📅 {selectedDateKey}
+                            </span>
+
+                            <button
+                              onClick={() => {
+                                const [y, m, d] = selectedDateKey.split('-').map(Number);
+                                const dateObj = new Date(y, m - 1, d);
+                                dateObj.setDate(dateObj.getDate() + 1);
+                                setSelectedDateKey(formatDateKeyStr(dateObj));
+                              }}
+                              className="w-6 h-6 bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 rounded-lg flex items-center justify-center border border-amber-500/50 text-xs font-normal transition-all active:scale-95"
+                              title="다음 날짜"
+                            >
+                              ▶
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 bg-gray-950 p-1 rounded-xl border border-amber-500/40 shrink-0">
+                        {['Korean', 'English', 'Spanish'].map((lang) => (
+                          <button
+                            key={lang}
+                            onClick={() => setTodayTaskLang(lang)}
+                            className={`text-[11px] px-2 py-0.5 rounded-lg font-normal transition-all ${
+                              todayTaskLang === lang
+                                ? 'bg-amber-500 text-black shadow-md font-medium'
+                                : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                            }`}
+                          >
+                            {lang}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="text-xs font-normal text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                          <span>✅</span>
+                          <span>
+                            {todayTaskLang === 'Korean' ? "오늘의 할일" : 
+                             todayTaskLang === 'Spanish' ? "Tareas Diarias y Eventos" : 
+                             "Daily Tasks & Operations"}
+                          </span>
+                        </h4>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={addTodayTaskItem}
+                            className="bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-black font-normal px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md transition-all shrink-0"
+                            title="Add Task"
+                          >
+                            <span>➕</span>
+                          </button>
+                          <button
+                            onClick={removeLastTodayTaskItem}
+                            className="bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-normal px-2.5 py-1 rounded-lg text-xs flex items-center gap-1 shadow-md transition-all shrink-0"
+                            title="Remove Task"
+                          >
+                            <span>➖</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2.5 w-full">
+                        {/* Scheduled Events Linked to Selected Date */}
+                        {events[selectedDateKey] && events[selectedDateKey].length > 0 && (
+                          <div className="flex flex-col gap-2.5 mb-1 w-full">
+                            {events[selectedDateKey].map((evt, idx) => {
+                              const info = getEventBadgeInfo(evt.title);
+                              const times = calculateAllTimezonesFromKST(evt.time);
+                              const displayLabel = todayTaskLang === 'Korean' ? info.label : (todayTaskLang === 'Spanish' ? info.labelEs : info.labelEn);
+                              return (
+                                <div 
+                                  key={`today-evt-${idx}`} 
+                                  onClick={(e) => openEditModal(e, selectedDateKey, idx)}
+                                  className={`p-3 min-h-[52px] rounded-xl border flex items-center justify-between gap-2 shadow-lg cursor-pointer hover:scale-[1.01] transition-transform w-full overflow-x-auto no-scrollbar ${info.style}`}
+                                >
+                                  <div className="flex items-center gap-2.5 shrink-0">
+                                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-medium shrink-0 ${info.circleBg}`}>
+                                      {info.code}
+                                    </div>
+                                    <span className="font-medium text-xs sm:text-base text-white whitespace-nowrap">{displayLabel}</span>
+                                  </div>
+                                  <span className="text-xs sm:text-sm text-cyan-300 font-normal shrink-0 whitespace-nowrap">{times.kst} ({times.st})</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {(todayTasksData[todayTaskLang] || []).map((task) => (
+                          <div 
+                            key={task.id}
+                            onClick={() => openTaskModal(task)}
+                            className={`p-3 rounded-xl border transition-all flex items-center justify-between gap-2 shadow-lg relative cursor-pointer hover:scale-[1.01] w-full ${
+                              task.isMustWin 
+                                ? "bg-gradient-to-r from-amber-500/90 via-yellow-500/90 to-amber-600/90 text-black border border-yellow-300/60 shadow-amber-500/20 font-medium"
+                                : (task.themeBg || "bg-gray-900 border-gray-800 text-white")
+                            }`}
+                          >
+                            <span className={`w-full font-normal py-0.5 text-xs sm:text-base ${
+                              task.isMustWin ? "text-black font-medium" : "text-white"
+                            }`}>
+                              {task.text}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Grid Month View */}
+              {viewMode === 'grid' && (
+                <div className="w-full overflow-x-auto no-scrollbar touch-pan-x">
+                  <div className="min-w-[700px] w-full relative">
+                    <div className="grid grid-cols-7 gap-1.5 mb-1.5 sticky top-0 z-30 bg-gray-950/95 py-2.5 backdrop-blur-md border-b border-gray-800/90 shadow-md">
+                      {daysOfWeek.map((day, index) => (
+                        <div key={index} className="flex flex-col items-center justify-center py-1.5 bg-gray-900/95 rounded-xl border border-gray-800 shadow-sm">
+                          <span className={`text-xs sm:text-sm font-medium ${index === 5 ? 'text-blue-400' : index === 6 ? 'text-red-400' : 'text-gray-300'}`}>
+                            {day.en}
+                          </span>
+                          <span className="text-[9px] text-gray-500">{day.ko}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="grid grid-cols-7 gap-1.5 pt-1">
+                      {blanks.map(blank => (
+                        <div key={`blank-${blank}`} className="min-h-[120px] sm:min-h-[160px] rounded-2xl bg-transparent"></div>
+                      ))}
+                      
+                      {days.map(day => {
+                        const mm = String(month + 1).padStart(2, '0');
+                        const dd = String(day).padStart(2, '0');
+                        const dateKey = `${year}-${mm}-${dd}`;
+                        const dayEvents = events[dateKey] || [];
+
+                        const currDateObj = new Date(year, month, day);
+                        const isToday = currDateObj.toDateString() === realToday.toDateString();
+                        const isSelectedDay = dateKey === targetTimelineDateKey;
+
+                        const dayOfWeekIndex = (firstDay + day - 1) % 7;
+                        const isSaturday = dayOfWeekIndex === 5;
+                        const isSunday = dayOfWeekIndex === 6;
+                        
+                        return (
+                          <div 
+                            key={day} 
+                            id={`day-card-${dateKey}`}
+                            onClick={() => handleDayCardClick(dateKey)}
+                            className={`min-h-[120px] sm:min-h-[160px] rounded-2xl p-1.5 shadow-sm transition-all flex flex-col group relative border cursor-pointer
+                              ${isToday ? 'bg-gradient-to-b from-amber-950/40 to-pink-950/30 border-amber-400 ring-2 ring-amber-400 shadow-amber-500/20 shadow-xl' :
+                                isSelectedDay ? 'bg-cyan-950/30 border-cyan-400 ring-2 ring-cyan-400/80 shadow-cyan-950/50 shadow-lg' : 
+                                'bg-gray-900/70 border-gray-800/80 hover:border-gray-600 hover:bg-gray-850'}
+                            `}
+                          >
+                            <div className="flex justify-between items-center mb-1 pb-1 border-b border-gray-800/60">
+                              <div className="flex items-center gap-1">
+                                <span className={`text-xs sm:text-sm font-normal w-6 h-6 flex items-center justify-center rounded-full shrink-0
+                                  ${isToday ? 'bg-amber-400 text-black shadow-md ring-2 ring-amber-300 font-bold' : isSunday ? 'text-red-400' : isSaturday ? 'text-blue-400' : 'text-gray-300'}
+                                `}>
+                                  {day}
+                                </span>
+                                {isToday && (
+                                  <span className="text-[8px] bg-amber-400/90 text-black px-1 rounded font-semibold uppercase tracking-tighter">
+                                    TODAY
+                                  </span>
+                                )}
+                              </div>
+
+                              <button 
+                                onClick={(e) => openAddModal(e, dateKey)}
+                                className="opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 bg-gray-800 hover:bg-pink-600 text-white rounded-md text-xs font-normal flex items-center justify-center border border-gray-700 shrink-0 ml-1"
+                              >+</button>
+                            </div>
+
+                            <div className="flex-1 flex flex-col gap-1.5 overflow-y-auto max-h-[160px] no-scrollbar">
+                              {dayEvents.map((event, idx) => {
+                                const info = getEventBadgeInfo(event.title);
+                                const times = calculateAllTimezonesFromKST(event.time);
+
+                                return (
+                                  <div 
+                                    key={idx} 
+                                    onClick={(e) => openEditModal(e, dateKey, idx)}
+                                    className={`p-1.5 sm:p-2 rounded-xl border font-normal cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1 shadow-sm hover:scale-[1.02] ${info.style}`}
+                                  >
+                                    <div className="flex items-center gap-1.5">
+                                      <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[10px] font-medium shrink-0 ${info.circleBg}`}>
+                                        {info.code}
+                                      </div>
+                                      <span className="font-normal text-white text-[11px] leading-tight text-center">
+                                        {info.label}
+                                      </span>
+                                    </div>
+
+                                    <div className="w-full text-center mt-0.5 flex flex-col items-center justify-center leading-tight gap-0.5">
+                                      <div className="text-[8.5px] sm:text-[9.5px] text-cyan-200/90 font-normal tracking-tight truncate w-full">
+                                        ST {times.stNumStr || times.st.replace('ST ', '')}
+                                      </div>
+                                      <div className="text-[8.5px] sm:text-[9.5px] text-amber-200/90 font-normal tracking-tight truncate w-full">
+                                        KST {times.kstNumStr || times.kst.replace('KST ', '').replace('RESET ', '')}
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 2. Grid Month View */}
+              {viewMode === 'grid' && (
+                <div className="min-w-[700px] sm:min-w-full relative">
+                  <div className="grid grid-cols-7 gap-1.5 mb-1.5 sticky top-0 z-30 bg-gray-950/95 py-2.5 backdrop-blur-md border-b border-gray-800/90 shadow-md">
+                    {daysOfWeek.map((day, index) => (
+                      <div key={index} className="flex flex-col items-center justify-center py-1.5 bg-gray-900/95 rounded-xl border border-gray-800 shadow-sm">
+                        <span className={`text-xs sm:text-sm font-medium ${index === 5 ? 'text-blue-400' : index === 6 ? 'text-red-400' : 'text-gray-300'}`}>
+                          {day.en}
+                        </span>
+                        <span className="text-[9px] text-gray-500">{day.ko}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1.5 pt-1">
+                    {blanks.map(blank => (
+                      <div key={`blank-${blank}`} className="min-h-[120px] sm:min-h-[160px] rounded-2xl bg-transparent"></div>
+                    ))}
+                    
+                    {days.map(day => {
+                      const mm = String(month + 1).padStart(2, '0');
+                      const dd = String(day).padStart(2, '0');
+                      const dateKey = `${year}-${mm}-${dd}`;
+                      const dayEvents = events[dateKey] || [];
+
+                      const currDateObj = new Date(year, month, day);
+                      const isToday = currDateObj.toDateString() === realToday.toDateString();
+                      const isSelectedDay = dateKey === targetTimelineDateKey;
+
+                      const dayOfWeekIndex = (firstDay + day - 1) % 7;
+                      const isSaturday = dayOfWeekIndex === 5;
+                      const isSunday = dayOfWeekIndex === 6;
+                      
+                      return (
+                        <div 
+                          key={day} 
+                          id={`day-card-${dateKey}`}
+                          onClick={() => handleDayCardClick(dateKey)}
+                          className={`min-h-[120px] sm:min-h-[160px] rounded-2xl p-1.5 shadow-sm transition-all flex flex-col group relative border cursor-pointer
+                            ${isToday ? 'bg-gradient-to-b from-amber-950/40 to-pink-950/30 border-amber-400 ring-2 ring-amber-400 shadow-amber-500/20 shadow-xl' :
+                              isSelectedDay ? 'bg-cyan-950/30 border-cyan-400 ring-2 ring-cyan-400/80 shadow-cyan-950/50 shadow-lg' : 
+                              'bg-gray-900/70 border-gray-800/80 hover:border-gray-600 hover:bg-gray-850'}
+                          `}
+                        >
+                          <div className="flex justify-between items-center mb-1 pb-1 border-b border-gray-800/60">
+                            <div className="flex items-center gap-1">
+                              <span className={`text-xs sm:text-sm font-normal w-6 h-6 flex items-center justify-center rounded-full shrink-0
+                                ${isToday ? 'bg-amber-400 text-black shadow-md ring-2 ring-amber-300 font-bold' : isSunday ? 'text-red-400' : isSaturday ? 'text-blue-400' : 'text-gray-300'}
+                              `}>
+                                {day}
+                              </span>
+                              {isToday && (
+                                <span className="text-[8px] bg-amber-400 text-black px-1 rounded font-bold uppercase tracking-tighter">
+                                  TODAY
+                                </span>
+                              )}
+                            </div>
+
+                            <button 
+                              onClick={(e) => openAddModal(e, dateKey)}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity w-5 h-5 bg-gray-800 hover:bg-pink-600 text-white rounded-md text-xs font-normal flex items-center justify-center border border-gray-700 shrink-0 ml-1"
+                            >+</button>
+                          </div>
+
+                          <div className="flex-1 flex flex-col gap-1.5 overflow-y-auto max-h-[160px] no-scrollbar">
+                            {dayEvents.map((event, idx) => {
+                              const info = getEventBadgeInfo(event.title);
+                              const times = calculateAllTimezonesFromKST(event.time);
+
+                              return (
+                                <div 
+                                  key={idx} 
+                                  onClick={(e) => openEditModal(e, dateKey, idx)}
+                                  className={`p-1.5 sm:p-2 rounded-xl border font-normal cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-1 shadow-sm hover:scale-[1.02] ${info.style}`}
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[10px] font-medium shrink-0 ${info.circleBg}`}>
+                                      {info.code}
+                                    </div>
+                                    <span className="font-normal text-white text-[11px] leading-tight text-center">
+                                      {info.label}
+                                    </span>
+                                  </div>
+
+                                  <div className="w-full text-center mt-0.5 flex flex-col items-center justify-center leading-tight gap-0.5">
+                                    <div className="text-[8.5px] sm:text-[9.5px] text-cyan-200/90 font-normal tracking-tight truncate w-full">
+                                      ST {times.stNumStr || times.st.replace('ST ', '')}
+                                    </div>
+                                    <div className="text-[8.5px] sm:text-[9.5px] text-amber-200/90 font-normal tracking-tight truncate w-full">
+                                      KST {times.kstNumStr || times.kst.replace('KST ', '').replace('RESET ', '')}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Daily Agenda View */}
+              {viewMode === 'agenda' && (
+                <div className="flex flex-col gap-2 max-w-3xl mx-auto py-2">
+                  {days.map(day => {
+                    const mm = String(month + 1).padStart(2, '0');
+                    const dd = String(day).padStart(2, '0');
+                    const dateKey = `${year}-${mm}-${dd}`;
+                    const dayEvents = events[dateKey] || [];
+                    const dayOfWeekIndex = (firstDay + day - 1) % 7;
+                    const isSaturday = dayOfWeekIndex === 5;
+                    const isSunday = dayOfWeekIndex === 6;
+                    const dayName = daysOfWeek[dayOfWeekIndex];
+                    const isToday = dateKey === todayKeyStr;
+
+                    if (dayEvents.length === 0) return null;
+
+                    return (
+                      <div 
+                        key={day} 
+                        id={`day-card-${dateKey}`}
+                        className={`border rounded-2xl p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 min-h-[90px] shadow-md transition-all ${
+                          isToday 
+                            ? 'bg-gradient-to-r from-amber-950/50 via-slate-900 to-amber-950/50 border-amber-400 ring-2 ring-amber-400/80 shadow-amber-500/20 shadow-xl' 
+                            : 'bg-gray-900 border-gray-800'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 shrink-0">
+                          <div className={`w-12 h-12 rounded-xl flex flex-col items-center justify-center border font-normal shrink-0 ${
+                            isToday ? 'bg-amber-400 text-black border-amber-300 font-bold shadow-md' :
+                            isSunday ? 'bg-red-950/30 border-red-800/60 text-red-400' :
+                            isSaturday ? 'bg-blue-950/30 border-blue-800/60 text-blue-400' :
+                            'bg-gray-800/80 border-gray-700 text-gray-200'
+                          }`}>
+                            <span className="text-base leading-tight font-medium">{day}</span>
+                            <span className="text-[10px] opacity-75">{dayName.en}</span>
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-xs text-gray-400 font-normal flex items-center gap-1.5">
+                              <span>{dateKey}</span>
+                              {isToday && <span className="bg-amber-400 text-black text-[9px] px-1.5 py-0.2 rounded font-bold">TODAY</span>}
+                            </span>
+                            <span className="text-sm font-normal text-white">{dayEvents.length} Events Scheduled</span>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 w-full sm:w-auto flex-1 justify-start sm:justify-end items-center">
+                          {dayEvents.map((event, idx) => {
+                            const info = getEventBadgeInfo(event.title);
+                            const times = calculateAllTimezonesFromKST(event.time);
+                            return (
+                              <div 
+                                key={idx}
+                                onClick={(e) => openEditModal(e, dateKey, idx)}
+                                className={`text-xs px-3 py-2 rounded-xl border font-normal cursor-pointer transition-all flex flex-col gap-1 min-w-[210px] ${info.style}`}
+                              >
+                                <div className="flex items-center gap-2 justify-between">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium ${info.circleBg}`}>
+                                      {info.code}
+                                    </span>
+                                    <span className="font-medium text-[13px]">{info.label}</span>
+                                  </div>
+                                  <span className="text-[11px] font-normal text-white bg-black/40 px-2 py-0.5 rounded-md">{times.kst}</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[10px] opacity-90 flex-wrap pl-1">
+                                  {times.st && <span className="text-cyan-300 font-normal">🎯 ST {times.stNumStr}</span>}
+                                  {times.est && <span className="text-amber-200">{times.est}</span>}
+                                  {times.brt && <span className="text-emerald-200">{times.brt}</span>}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* 4. Rules View */}
+              {viewMode === 'rules' && (
+                <div className="flex flex-col gap-4 max-w-3xl mx-auto py-2">
+                  <div className="bg-gray-900 border-2 border-cyan-500/60 rounded-2xl p-5 shadow-2xl flex flex-col gap-4 text-gray-200">
+                    
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-cyan-500/30 pb-3 gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-2xl">📜</span>
+                        <h3 className="text-lg sm:text-xl font-medium text-cyan-300">
+                          ONEH Alliance Standing Rules & Guidelines
+                        </h3>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 bg-gray-950 p-1 rounded-xl border border-cyan-500/40">
+                        {['Korean', 'English', 'Spanish'].map((lang) => (
+                          <button
+                            key={lang}
+                            onClick={() => setRuleLanguage(lang)}
+                            className={`text-xs px-3 py-1 rounded-lg font-normal transition-all ${
+                              ruleLanguage === lang
+                                ? 'bg-cyan-500 text-black shadow-md font-medium'
+                                : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                            }`}
+                          >
+                            {lang}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between text-xs text-cyan-200/80 font-normal px-1">
+                        <span>💡 규칙 카드를 터치하면 팝업 창에서 직접 수정하실 수 있습니다. (열차장 및 VIP 선발 규칙 포함)</span>
+                        
+                        <button
+                          onClick={() => addRuleItem(ruleLanguage)}
+                          className="bg-cyan-600 hover:bg-cyan-500 active:bg-cyan-700 text-white font-normal px-3 py-1 rounded-lg text-xs flex items-center gap-1 shadow transition-all"
+                        >
+                          <span>➕</span>
+                          <span>Add Rule</span>
+                        </button>
+                      </div>
+
+                      {(allianceRules[ruleLanguage] || []).map((rule, idx) => (
+                        <div 
+                          key={rule.id || idx} 
+                          onClick={() => openRuleModal(rule, idx)}
+                          className="bg-gray-950 p-4 rounded-xl border border-gray-800 flex flex-col gap-2 relative group hover:border-cyan-500/80 cursor-pointer transition-all shadow-md"
+                        >
+                          <div className="flex items-center justify-between gap-2 border-b border-gray-800 pb-2">
+                            <h4 className="font-medium text-amber-400 text-sm sm:text-base">
+                              {rule.title}
+                            </h4>
+                            <span className="text-xs text-cyan-400 font-normal shrink-0 bg-cyan-950 border border-cyan-800 px-2 py-0.5 rounded-lg">
+                              ✏️ 수정 (Edit)
+                            </span>
+                          </div>
+
+                          <p className="text-gray-300 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap pt-1 font-normal">
+                            {rule.desc}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+
+                  </div>
+                </div>
+              )}
+
+              {/* 5. Conductor + VIP View (Interactive Honorees + Interactive Weekly Tables) */}
+              {viewMode === 'conductor' && (
+                <div className="flex flex-col gap-5 max-w-5xl mx-auto py-2">
+                  
+                  {/* Top Header Card with Language Toggle */}
+                  <div className="bg-gradient-to-r from-purple-950/90 via-slate-900 to-purple-950/90 border-2 border-purple-500/80 rounded-2xl p-4 sm:p-6 shadow-2xl flex flex-col gap-4 ring-1 ring-purple-400/30">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-purple-500/30 pb-3 gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="text-3xl sm:text-4xl">🚂</span>
+                        <div>
+                          <h3 className="text-lg sm:text-2xl font-bold text-amber-300">
+                            주간 열차 (Weekly Conductors) + VIPs
+                          </h3>
+                          <p className="text-xs sm:text-sm text-purple-200/80 font-normal mt-0.5">
+                            이번 주 주간 열차장 및 VIP 맹원 명단 (상단 카드 및 하단 요일별 항목을 터치하여 직접 이름을 입력/수정)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 bg-gray-950 p-1.5 rounded-xl border border-purple-500/40">
+                        {['Korean', 'English', 'Spanish'].map((lang) => (
+                          <button
+                            key={lang}
+                            onClick={() => setConductorLanguage(lang)}
+                            className={`text-xs px-3 py-1 rounded-lg font-normal transition-all ${
+                              conductorLanguage === lang
+                                ? 'bg-purple-600 text-white shadow-md font-medium'
+                                : 'text-gray-400 hover:text-white hover:bg-gray-800'
+                            }`}
+                          >
+                            {lang}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Interactive Tappable Honoree Cards: DEREK & CALMEE */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 my-1">
+                      
+                      {/* Train Master Card */}
+                      <div 
+                        onClick={() => openConductorModal('trainMaster')}
+                        className="bg-gradient-to-b from-amber-950/90 via-purple-950/90 to-slate-950/90 p-5 rounded-2xl border-2 border-amber-500/80 flex flex-col items-center text-center shadow-xl relative group cursor-pointer hover:border-amber-400 active:scale-95 transition-all"
+                      >
+                        <div className="absolute top-3 right-3 text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <span>✏️</span>
+                          <span>수정 (Edit)</span>
+                        </div>
+
+                        <div className="w-14 h-14 rounded-full bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-2xl mb-2 shadow-md">
+                          🚂
+                        </div>
+
+                        <span className="text-amber-300 font-medium text-[11px] uppercase tracking-widest mb-1">
+                          {conductorVipData[conductorLanguage]?.trainMaster?.title || "Train Master"}
+                        </span>
+
+                        <h4 className="text-2xl sm:text-3xl font-black text-amber-200 tracking-tight my-1 drop-shadow-md">
+                          {conductorVipData[conductorLanguage]?.trainMaster?.name || "Derek"}
+                        </h4>
+
+                        <p className="text-xs text-amber-100/90 font-normal mt-1 leading-relaxed italic">
+                          "{conductorVipData[conductorLanguage]?.trainMaster?.desc}"
+                        </p>
+                      </div>
+
+                      {/* VIP Person Card */}
+                      <div 
+                        onClick={() => openConductorModal('vipPerson')}
+                        className="bg-gradient-to-b from-purple-950/90 via-amber-950/90 to-slate-950/90 p-5 rounded-2xl border-2 border-amber-500/80 flex flex-col items-center text-center shadow-xl relative group cursor-pointer hover:border-amber-400 active:scale-95 transition-all"
+                      >
+                        <div className="absolute top-3 right-3 text-[10px] bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded-full flex items-center gap-1">
+                          <span>✏️</span>
+                          <span>수정 (Edit)</span>
+                        </div>
+
+                        <div className="w-14 h-14 rounded-full bg-purple-500/20 border-2 border-amber-400 flex items-center justify-center text-2xl mb-2 shadow-md">
+                          👑
+                        </div>
+
+                        <span className="text-amber-300 font-medium text-[11px] uppercase tracking-widest mb-1">
+                          {conductorVipData[conductorLanguage]?.vipPerson?.title || "VIP"}
+                        </span>
+
+                        <h4 className="text-2xl sm:text-3xl font-black text-amber-200 tracking-tight my-1 drop-shadow-md">
+                          {conductorVipData[conductorLanguage]?.vipPerson?.name || "Calmee"}
+                        </h4>
+
+                        <p className="text-xs text-amber-100/90 font-normal mt-1 leading-relaxed italic">
+                          "{conductorVipData[conductorLanguage]?.vipPerson?.desc}"
+                        </p>
+                      </div>
+
+                    </div>
+                  </div>
+
+                  {/* Two Tables Grid (Winning Week vs Saving Week) with Interactive Cell Editing */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 my-1">
+                    
+                    {/* Left Train: Winning Week (이기는 주) */}
+                    <div className="bg-slate-900/90 border-2 border-blue-500/80 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+                      <div className="bg-gradient-to-r from-blue-950 via-indigo-900 to-blue-950 p-2.5 text-center border-b border-blue-500/60 shadow-md flex items-center justify-between px-4">
+                        <span className="text-amber-300 font-bold text-base sm:text-lg tracking-wide">
+                          Winning Week (이기는 주)
+                        </span>
+                        <span className="text-[10px] text-cyan-300 bg-cyan-950/80 border border-cyan-700/60 px-2 py-0.5 rounded-full font-normal">
+                          ✏️ 항목 터치하여 입력/수정
+                        </span>
+                      </div>
+
+                      <div className="p-2 sm:p-3 overflow-x-auto">
+                        <table className="w-full text-center border-collapse">
+                          <thead>
+                            <tr className="bg-blue-950/90 text-amber-300 text-xs sm:text-sm font-semibold border-b border-blue-500/40">
+                              <th className="py-2 px-1 w-1/4 border-r border-blue-500/30">요일</th>
+                              <th className="py-2 px-1 w-3/8 border-r border-blue-500/30">👮‍♂️ 열차장 (Conductor)</th>
+                              <th className="py-2 px-1 w-3/8">👑 VIP</th>
+                            </tr>
+                          </thead>
+                          <tbody className="text-xs sm:text-sm divide-y divide-gray-800/80 text-gray-100">
+                            {(weeklyAssignments.winning || initialWeeklyAssignments.winning).map((item, idx) => (
+                              <tr 
+                                key={`win-row-${idx}`}
+                                onClick={() => openWeeklyTableModal('winning', idx)}
+                                className={`cursor-pointer transition-all hover:bg-blue-950/60 active:bg-blue-900/80 group ${
+                                  idx % 2 === 1 ? 'bg-slate-950/50' : ''
+                                }`}
+                                title="터치하여 열차장 및 VIP 담당 맹원 입력"
+                              >
+                                <td className="py-2.5 px-1 font-medium text-cyan-300 border-r border-gray-800">{item.day}</td>
+                                <td className="py-2.5 px-1 font-bold text-amber-200 border-r border-gray-800 group-hover:text-yellow-300 transition-colors">
+                                  {item.conductor}
+                                </td>
+                                <td className="py-2.5 px-1 font-bold text-amber-200 group-hover:text-yellow-300 transition-colors">
+                                  {item.vip}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    {/* Right Train: Saving Week (아끼는 주) */}
+                    <div className="bg-slate-900/90 border-2 border-slate-600/80 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+                      <div className="bg-gradient-to-r from-slate-800 via-gray-700 to-slate-800 p-2.5 text-center border-b border-slate-500/60 shadow-md flex items-center justify-between px-4">
+                        <span className="text-gray-200 font-bold text-base sm:text-lg tracking-wide">
+                          Saving Week (아끼는 주)
+                        </span>
+                        <span className="text-[10px] text-amber-300 bg-amber-950/80 border border-amber-700/60 px-2 py-0.5 rounded-full font-normal">
+                          ✏️ 항목 터치하여 입력/수정
+                        </span>
+                      </div>
+
+                      <div className="p-2 sm:p-3 overflow-x-auto">
+                        <table className="w-full text-center border-collapse">
+                          <thead>
+                            <tr className="bg-slate-950 text-gray-300 text-xs sm:text-sm font-semibold border-b border-slate-700">
+                              <th className="py-2 px-1 w-1/4 border-r border-slate-700">요일</th>
+                              <th className="py-2 px-1 w-3/8 border-r border-slate-700">🥈 열차장 (Conductor)</th>
+                              <th className="py-2 px-1 w-3/8">👑 VIP</th>
+                            </tr>
+                          </thead>
+                          <tbody className="text-xs sm:text-sm divide-y divide-gray-800/80 text-gray-100">
+                            {(weeklyAssignments.saving || initialWeeklyAssignments.saving).map((item, idx) => (
+                              <tr 
+                                key={`sav-row-${idx}`}
+                                onClick={() => openWeeklyTableModal('saving', idx)}
+                                className={`cursor-pointer transition-all hover:bg-slate-800/60 active:bg-slate-700/80 group ${
+                                  idx % 2 === 1 ? 'bg-slate-950/50' : ''
+                                }`}
+                                title="터치하여 열차장 및 VIP 담당 맹원 입력"
+                              >
+                                <td className="py-2.5 px-1 font-medium text-cyan-300 border-r border-gray-800">{item.day}</td>
+                                <td className="py-2.5 px-1 font-bold text-amber-200 border-r border-gray-800 group-hover:text-yellow-300 transition-colors">
+                                  {item.conductor}
+                                </td>
+                                <td className="py-2.5 px-1 font-bold text-amber-200 group-hover:text-yellow-300 transition-colors">
+                                  {item.vip}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  {/* Footnote Notice */}
+                  <div className="bg-gray-950/90 p-3.5 rounded-2xl border border-amber-500/30 text-center text-xs sm:text-sm text-amber-200/90 font-normal shadow-inner">
+                    <p>☆ 빈칸이나 각 요일 항목을 터치하면 담당 연맹원 이름을 즉시 입력/수정하실 수 있습니다</p>
+                    <p className="text-[11px] text-gray-400 mt-0.5 font-sans">☆ Tap any day row to assign or edit Conductor and VIP member names</p>
+                  </div>
+
+                </div>
+              )}
+
+            </div>
+          </div>
+
+          {/* Conductor / VIP Pre-assignment Edit Modal */}
+          {conductorModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn">
+              <div className="bg-gray-900 border border-purple-500/60 w-full max-w-md rounded-2xl p-5 shadow-2xl text-gray-100 flex flex-col gap-4">
+                
+                <div className="flex justify-between items-center border-b border-gray-800 pb-2.5">
+                  <h3 className="text-base sm:text-lg font-medium text-purple-300 flex items-center gap-2">
+                    <span>{conductorModalState.type === 'trainMaster' ? '🚂' : '👑'}</span>
+                    <span>
+                      {conductorModalState.type === 'trainMaster' ? '주간 열차장 사전 등록/수정' : '주간 VIP 맹원 사전 등록/수정'}
+                    </span>
+                  </h3>
+                  <button onClick={closeConductorModal} className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-purple-200">연맹원 닉네임 (Name / Nickname)</label>
+                  <input
+                    type="text"
+                    value={conductorModalState.name}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, name: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2.5 text-base text-amber-300 font-bold focus:outline-none focus:border-purple-500"
+                    placeholder="예: Derek, Calmee..."
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-purple-200">타이틀 / 직책 명칭 (Title)</label>
+                  <input
+                    type="text"
+                    value={conductorModalState.title}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, title: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-normal"
+                    placeholder="예: 🚂 이번 주 열차장 (Train Master)"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-purple-200">설명 및 수식어 (Description)</label>
+                  <textarea
+                    rows={3}
+                    value={conductorModalState.desc}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, desc: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-xs text-gray-200 focus:outline-none focus:border-purple-500 resize-y leading-relaxed font-normal"
+                    placeholder="직책 설명 및 칭찬 문구를 입력하세요..."
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-800">
+                  <button 
+                    type="button" 
+                    onClick={closeConductorModal} 
+                    className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-normal"
+                  >
+                    취소 (Cancel)
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={handleSaveConductorModal} 
+                    className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-medium rounded-xl text-xs shadow-lg shadow-purple-600/30 transition-all"
+                  >
+                    저장 (Save)
+                  </button>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          {/* Weekly Table Row/Cell Assignment Edit Modal */}
+          {weeklyTableModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn">
+              <div className="bg-gray-900 border border-amber-500/60 w-full max-w-md rounded-2xl p-5 shadow-2xl text-gray-100 flex flex-col gap-4">
+                
+                <div className="flex justify-between items-center border-b border-gray-800 pb-2.5">
+                  <h3 className="text-base sm:text-lg font-medium text-amber-300 flex items-center gap-2">
+                    <span>✏️</span>
+                    <span>
+                      {weeklyTableModalState.weekType === 'winning' ? '이기는 주 (Winning Week)' : '아끼는 주 (Saving Week)'} - {weeklyTableModalState.dayLabel} 담당자 수정
+                    </span>
+                  </h3>
+                  <button onClick={closeWeeklyTableModal} className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-amber-200">👮‍♂️ 열차장 (Conductor) 지정 / 맹원 이름</label>
+                  <input
+                    type="text"
+                    value={weeklyTableModalState.conductor}
+                    onChange={(e) => setWeeklyTableModalState(prev => ({ ...prev, conductor: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-amber-500"
+                    placeholder="예: VS RK 1 또는 Derek"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-amber-200">👑 VIP 지정 / 맹원 이름</label>
+                  <input
+                    type="text"
+                    value={weeklyTableModalState.vip}
+                    onChange={(e) => setWeeklyTableModalState(prev => ({ ...prev, vip: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2.5 text-sm text-white font-bold focus:outline-none focus:border-amber-500"
+                    placeholder="예: VS RK 6 또는 Calmee"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-800">
+                  <button 
+                    type="button" 
+                    onClick={closeWeeklyTableModal} 
+                    className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-normal"
+                  >
+                    취소 (Cancel)
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={handleSaveWeeklyTableModal} 
+                    className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-medium rounded-xl text-xs shadow-lg shadow-amber-500/30 transition-all"
+                  >
+                    저장 (Save)
+                  </button>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          {/* Task Modal */}
+          {taskModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn">
+              <div className="bg-gray-900 border border-amber-500/60 w-full max-w-md rounded-2xl p-5 shadow-2xl text-gray-100 flex flex-col gap-4">
+                
+                <div className="flex justify-between items-center border-b border-gray-800 pb-2.5">
+                  <h3 className="text-base sm:text-lg font-medium text-amber-300 flex items-center gap-2">
+                    <span>📋</span>
+                    <span>작전 할일 항목 수정</span>
+                  </h3>
+                  <button onClick={closeTaskModal} className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-amber-200">할일 내용 (Task Description)</label>
+                  <textarea
+                    rows={3}
+                    value={taskModalState.text}
+                    onChange={(e) => setTaskModalState(prev => ({ ...prev, text: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-sm text-white focus:outline-none focus:border-amber-500 font-normal resize-y"
+                    placeholder="할일 내용을 입력하세요..."
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 bg-gray-950 p-2.5 rounded-xl border border-gray-800">
+                  <input
+                    type="checkbox"
+                    id="mustWinCheck"
+                    checked={taskModalState.isMustWin}
+                    onChange={(e) => setTaskModalState(prev => ({ ...prev, isMustWin: e.target.checked }))}
+                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                  />
+                  <label htmlFor="mustWinCheck" className="text-xs text-gray-200 font-normal cursor-pointer">
+                    ⚔️ 최우선 강조 카드 (Must-Win VS Gold Theme)
+                  </label>
+                </div>
+
+                <div className="flex justify-between items-center pt-3 border-t border-gray-800">
+                  <button 
+                    type="button" 
+                    onClick={handleDeleteTaskModal} 
+                    className="px-3.5 py-1.5 bg-red-950/80 hover:bg-red-800 text-red-300 border border-red-800 rounded-xl text-xs font-normal transition-all"
+                  >
+                    삭제 (Delete)
+                  </button>
+
+                  <div className="flex gap-2">
+                    <button 
+                      type="button" 
+                      onClick={closeTaskModal} 
+                      className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-normal"
+                    >
+                      취소 (Cancel)
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={handleSaveTaskModal} 
+                      className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-medium rounded-xl text-xs shadow-lg shadow-amber-500/30 transition-all"
+                    >
+                      저장 (Save)
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          {/* Rule Modal */}
+          {ruleModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn">
+              <div className="bg-gray-900 border border-cyan-500/60 w-full max-w-lg rounded-2xl p-5 shadow-2xl text-gray-100 flex flex-col gap-4">
+                
+                <div className="flex justify-between items-center border-b border-gray-800 pb-2.5">
+                  <h3 className="text-base sm:text-lg font-medium text-cyan-300 flex items-center gap-2">
+                    <span>📜</span>
+                    <span>연맹 규칙 항목 수정</span>
+                  </h3>
+                  <button onClick={closeRuleModal} className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-cyan-200">규칙 제목 (Rule Title)</label>
+                  <input
+                    type="text"
+                    value={ruleModalState.title}
+                    onChange={(e) => setRuleModalState(prev => ({ ...prev, title: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500 font-normal"
+                    placeholder="예: 1️⃣ VS 대결 및 점수 제한 관리"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-cyan-200">규칙 상세 내용 (Rule Description)</label>
+                  <textarea
+                    rows={4}
+                    value={ruleModalState.desc}
+                    onChange={(e) => setRuleModalState(prev => ({ ...prev, desc: e.target.value }))}
+                    className="w-full bg-gray-950 border border-gray-700 rounded-xl p-3 text-xs sm:text-sm text-gray-200 focus:outline-none focus:border-cyan-500 resize-y leading-relaxed font-normal"
+                    placeholder="규칙 상세 수칙 내용을 입력하세요..."
+                  />
+                </div>
+
+                <div className="flex justify-between items-center pt-3 border-t border-gray-800">
+                  <button 
+                    type="button" 
+                    onClick={handleDeleteRuleModal} 
+                    className="px-3.5 py-1.5 bg-red-950/80 hover:bg-red-800 text-red-300 border border-red-800 rounded-xl text-xs font-normal transition-all"
+                  >
+                    삭제 (Delete)
+                  </button>
+
+                  <div className="flex gap-2">
+                    <button 
+                      type="button" 
+                      onClick={closeRuleModal} 
+                      className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-normal"
+                    >
+                      취소 (Cancel)
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={handleSaveRuleModal} 
+                      className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-medium rounded-xl text-xs shadow-lg shadow-cyan-600/30 transition-all"
+                    >
+                      저장 (Save)
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          )}
+
+          {/* Calendar Event Modal */}
+          {modalState.isOpen && (
+            <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 animate-fadeIn">
+              <div className="bg-gray-900 border border-gray-700 w-full max-w-md rounded-2xl p-5 shadow-2xl text-gray-100 flex flex-col gap-3.5 max-h-[90vh] overflow-y-auto no-scrollbar">
+                
+                <div className="flex justify-between items-center border-b border-gray-800 pb-2.5">
+                  <h3 className="text-base sm:text-lg font-medium text-white flex items-center gap-2">
+                    <span>🗓️</span>
+                    <span>{modalState.eventIndex !== null ? '이벤트 상세 / 수정' : '새 이벤트 추가'}</span>
+                  </h3>
+                  <button onClick={closeModal} className="text-gray-400 hover:text-white p-1 rounded-lg hover:bg-gray-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="text-xs text-pink-400 font-normal bg-pink-950/30 px-3 py-1.5 rounded-lg border border-pink-800/40">
+                  📅 Date: {modalState.dateKey}
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-gray-300">이벤트 명칭 (버튼 터치 시 자동 선택)</label>
+                  <input 
+                    type="text"
+                    value={modalState.title}
+                    onChange={(e) => setModalState(prev => ({ ...prev, title: e.target.value }))}
+                    placeholder="예: 🔴 군사훈련 (MG)"
+                    className="w-full bg-gray-800 border border-gray-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-pink-500 font-normal"
+                  />
+                  <div className="flex flex-wrap gap-1 mt-1">
+                    {titlePresets.map((pTitle, tIdx) => (
+                      <button 
+                        key={tIdx}
+                        type="button"
+                        onClick={() => toggleTitlePreset(pTitle)}
+                        className={`text-[11px] px-2 py-1 rounded-md border transition-all ${
+                          modalState.title === pTitle
+                            ? 'bg-pink-600 border-pink-400 text-white font-normal ring-1 ring-pink-400 shadow-md' 
+                            : 'bg-gray-800 hover:bg-gray-700 border-gray-700 text-gray-300'
+                        }`}
+                      >
+                        {pTitle}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-normal text-gray-300">시간대 프리셋 (KST 시각 입력 시 ST/EST/BRT 자동 연동)</label>
+                  <div className="flex flex-col gap-1.5">
+                    {timePresets.map((preset, pIdx) => {
+                      const isSelected = modalState.selectedPresetIndex === pIdx;
+                      return (
+                        <div key={pIdx} className="flex items-center gap-1">
+                          <button 
+                            type="button"
+                            onClick={() => togglePreset(pIdx)}
+                            className={`flex-1 text-left text-xs p-2 rounded-xl border transition-all flex items-center justify-between ${
+                              isSelected 
+                                ? 'bg-pink-900/50 border-pink-500 text-pink-100 font-normal ring-1 ring-pink-500 shadow-md' 
+                                : 'bg-gray-800 border-gray-700/80 hover:bg-gray-750 text-gray-300'
+                            }`}
+                          >
+                            <span className="truncate">{preset.label}</span>
+                            {isSelected && <span className="text-[10px] text-pink-300 font-normal bg-pink-950/60 px-1.5 py-0.5 rounded-full border border-pink-500/40">Selected</span>}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const base = isSelected && modalState.time ? modalState.time : preset.value;
+                              setModalState(prev => ({ ...prev, selectedPresetIndex: pIdx, time: adjustKstTimeString(base, 5) }));
+                            }}
+                            className="px-2 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white rounded-lg border border-gray-700 text-[10px] font-normal"
+                          >
+                            ▲ +5m
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const base = isSelected && modalState.time ? modalState.time : preset.value;
+                              setModalState(prev => ({ ...prev, selectedPresetIndex: pIdx, time: adjustKstTimeString(base, -5) }));
+                            }}
+                            className="px-2 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white rounded-lg border border-gray-700 text-[10px] font-normal"
+                          >
+                            ▼ -5m
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="bg-gray-800/90 border border-pink-500/40 rounded-xl p-3 flex flex-col gap-2 mt-1">
+                    <input 
+                      type="text"
+                      value={modalState.time}
+                      onChange={(e) => setModalState(prev => ({ ...prev, time: e.target.value, selectedPresetIndex: null }))}
+                      placeholder="예: KST 22:00 또는 RESET 11:00"
+                      className="w-full bg-gray-900 border border-gray-700 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-pink-500 font-normal"
+                    />
+                    <div className="grid grid-cols-4 gap-1">
+                      <button type="button" onClick={() => shiftModalTime(-5)} className="py-1 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-normal">▼ -5m</button>
+                      <button type="button" onClick={() => shiftModalTime(-1)} className="py-1 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-normal">▼ -1m</button>
+                      <button type="button" onClick={() => shiftModalTime(1)} className="py-1 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-normal">▲ +1m</button>
+                      <button type="button" onClick={() => shiftModalTime(5)} className="py-1 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-xs font-normal">▲ +5m</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-between items-center pt-2.5 border-t border-gray-800">
+                  {modalState.eventIndex !== null ? (
+                    <button type="button" onClick={handleDeleteModal} className="px-3 py-1.5 bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/60 rounded-xl text-xs font-normal">
+                      Delete
+                    </button>
+                  ) : <div></div>}
+
+                  <div className="flex gap-2">
+                    <button type="button" onClick={closeModal} className="px-3.5 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-xl text-xs font-normal">
+                      Cancel
+                    </button>
+                    <button type="button" onClick={handleSaveModal} className="px-4 py-1.5 bg-pink-600 hover:bg-pink-500 text-white rounded-xl text-xs font-normal shadow-lg shadow-pink-600/30">
+                      Save
+                    </button>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
