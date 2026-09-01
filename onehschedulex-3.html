@@ -1,0 +1,2848 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=0.5, maximum-scale=3.0, user-scalable=yes, viewport-fit=cover">
+  <title>ONEH Alliance Event Schedule & Tactical Canvas</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM CDN -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <!-- Babel Standalone CDN -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Tesseract.js Client-Side OCR CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <!-- Google Fonts & Pretendard Variable Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+    body {
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      letter-spacing: -0.02em;
+      background: #070a0f;
+      background-image: radial-gradient(circle at 50% 0%, #111827 0%, #070a0f 75%);
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: pan-x pan-y pinch-zoom;
+      -webkit-overflow-scrolling: touch;
+      user-select: none;
+      padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    }
+    
+    @media (orientation: landscape) and (max-height: 520px) {
+      .landscape-compact-header { padding-top: 2px !important; padding-bottom: 2px !important; }
+      .landscape-compact-banner { padding-top: 3px !important; padding-bottom: 3px !important; }
+      .landscape-timeline { padding-top: 2px !important; padding-bottom: 2px !important; }
+    }
+    *::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+    .no-scrollbar::-webkit-scrollbar { display: none !important; }
+    .no-scrollbar { -ms-overflow-style: none !important; scrollbar-width: none !important; }
+
+    .oneui-glass {
+      background: rgba(15, 20, 30, 0.94);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .oneui-card {
+      background: rgba(22, 30, 46, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .oneui-pill-active {
+      background: #2563eb;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
+    }
+    .oneui-magenta-active {
+      background: #c026d3;
+      box-shadow: 0 4px 16px rgba(192, 38, 211, 0.35);
+      color: #ffffff;
+      border: 1px solid rgba(245, 208, 254, 0.4);
+    }
+    .oneui-rose-active {
+      background: #e11d48;
+      box-shadow: 0 4px 14px rgba(225, 29, 72, 0.3);
+      color: #ffffff;
+      border: 1px solid rgba(254, 205, 211, 0.4);
+    }
+    .card-dragging {
+      transform: scale(1.03) translateY(-2px);
+      box-shadow: 0 16px 32px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(59, 130, 246, 0.6);
+      opacity: 0.95;
+      z-index: 50 !important;
+    }
+    .card-drag-target {
+      border-color: #60a5fa !important;
+      background: rgba(59, 130, 246, 0.25) !important;
+      transform: scale(0.98);
+    }
+    .touch-reorder-active {
+      touch-action: none !important;
+      user-select: none !important;
+      -webkit-user-select: none !important;
+    }
+    
+    /* Finished / Past Event Card Tone-Down */
+    .event-past {
+      opacity: 0.42 !important;
+      filter: grayscale(60%) brightness(0.8) !important;
+      border-color: rgba(255, 255, 255, 0.05) !important;
+    }
+    .event-past:hover {
+      opacity: 0.85 !important;
+      filter: grayscale(10%) brightness(0.95) !important;
+    }
+  </style>
+</head>
+<body class="w-full h-full text-slate-100 font-normal flex flex-col justify-center items-center p-0 md:p-2 lg:p-3">
+  <div id="root" class="w-full h-full flex justify-center items-center"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo, useCallback } = React;
+
+    const isEventPast = (dateKey, timeStr) => {
+      if (!dateKey) return false;
+      const now = new Date();
+      const dateMatch = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!dateMatch) return false;
+
+      const year = parseInt(dateMatch[1], 10);
+      const month = parseInt(dateMatch[2], 10) - 1;
+      const day = parseInt(dateMatch[3], 10);
+
+      if (!timeStr) {
+        const endOfDay = new Date(year, month, day, 23, 59, 59);
+        return now > endOfDay;
+      }
+
+      const isPlus1d = timeStr.includes('+1d') || timeStr.includes('+D1');
+      const timeMatch = timeStr.match(/(\d{1,2}):(\d{2})/);
+      if (!timeMatch) {
+        const endOfDay = new Date(year, month, day, 23, 59, 59);
+        return now > endOfDay;
+      }
+
+      const h = parseInt(timeMatch[1], 10);
+      const m = parseInt(timeMatch[2], 10);
+      const eventDate = new Date(year, month, day + (isPlus1d ? 1 : 0), h, m, 0);
+
+      return now > eventDate;
+    };
+
+    const calculateAllTimezonesFromKST = (kstTimeStr) => {
+      if (!kstTimeStr) return { kst: '', st: '', est: '', brt: '', stStartHour: 11, kstStartHour: 22, estStartHour: 9, brtStartHour: 10 };
+      const isReset = kstTimeStr.includes('RESET');
+      const isPlus1d = kstTimeStr.includes('+1d') || kstTimeStr.includes('+D1');
+      const plusTag = isPlus1d ? ' (+1d)' : '';
+      const timeMatch = kstTimeStr.match(/(\d{1,2}):(\d{2})/);
+      
+      if (!timeMatch) return { kst: kstTimeStr, st: '', est: '', brt: '', stStartHour: 11, kstStartHour: 22, estStartHour: 9, brtStartHour: 10 };
+
+      const h = parseInt(timeMatch[1], 10);
+      const m = parseInt(timeMatch[2], 10);
+      const mStr = String(m).padStart(2, '0');
+
+      const kstLabel = isReset ? `RESET ${String(h).padStart(2, '0')}:${mStr}${plusTag}` : `KST ${String(h).padStart(2, '0')}:${mStr}${plusTag}`;
+      const stH = (h - 11 + 24) % 24;
+      const stLabel = `ST ${String(stH).padStart(2, '0')}:${mStr}`;
+      const estH = (h - 13 + 24) % 24;
+      const estLabel = `EST ${String(estH).padStart(2, '0')}:${mStr}${plusTag}`;
+      const brtH = (h - 12 + 24) % 24;
+      const brtLabel = `BRT ${String(brtH).padStart(2, '0')}:${mStr}${plusTag}`;
+
+      return { 
+        kst: kstLabel, 
+        st: stLabel, 
+        est: estLabel, 
+        brt: brtLabel, 
+        stStartHour: stH, 
+        kstStartHour: isPlus1d ? h + 24 : h,
+        estStartHour: isPlus1d ? estH + 24 : estH,
+        brtStartHour: isPlus1d ? brtH + 24 : brtH
+      };
+    };
+
+    const getDualTimezoneLabel = (timeStr, lang = 'Korean') => {
+      const times = calculateAllTimezonesFromKST(timeStr);
+      if (lang === 'English' || lang === 'EST') return `${times.est} (${times.st})`;
+      if (lang === 'Spanish' || lang === 'BR' || lang === 'BRT') return `${times.brt} (${times.st})`;
+      return `${times.kst} (${times.st})`;
+    };
+
+    const getItemSortTime = (item) => {
+      if (!item) return 9999;
+      const timeStr = item.time || (item.evtData && item.evtData.time) || (item.taskData && item.taskData.time) || '';
+      const textStr = item.text || item.title || (item.evtData && item.evtData.title) || (item.taskData && item.taskData.text) || '';
+      const isPlus1d = timeStr.includes('+1d') || timeStr.includes('+D1') || textStr.includes('+1d') || textStr.includes('+D1');
+      const timeMatch = timeStr.match(/(\d{1,2}):(\d{2})/) || textStr.match(/(\d{1,2}):(\d{2})/);
+      if (timeMatch) {
+        return parseInt(timeMatch[1], 10) * 60 + parseInt(timeMatch[2], 10) + (isPlus1d ? 1440 : 0);
+      }
+      return 9999;
+    };
+
+    const hasItemTime = (item) => {
+      if (!item) return false;
+      if (item.itemType === 'event') return true;
+      const timeStr = item.time || (item.taskData && item.taskData.time) || '';
+      const textStr = item.text || item.title || (item.taskData && item.taskData.text) || '';
+      return !!(timeStr.match(/(\d{1,2}):(\d{2})/) || textStr.match(/(\d{1,2}):(\d{2})/));
+    };
+
+    const sortEventsByTime = (evtList) => {
+      if (!evtList || !Array.isArray(evtList)) return [];
+      return [...evtList].sort((a, b) => getItemSortTime(a) - getItemSortTime(b));
+    };
+
+    const adjustKstTimeString = (str, deltaMinutes) => {
+      if (!str) return str;
+      return str.replace(/(\d{1,2}):(\d{2})/g, (match, hStr, mStr) => {
+        let totalMinutes = parseInt(hStr, 10) * 60 + parseInt(mStr, 10) + deltaMinutes;
+        totalMinutes = (totalMinutes % 1440 + 1440) % 1440;
+        return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
+      });
+    };
+
+    const timeEvening = "KST 22:00";
+    const timeDay = "KST 12:00";
+    const timeReset = "RESET 11:00";
+    const timeMeteoriteMorning = "KST 11:15";
+    const timeMeteoriteNight = "KST 23:00";
+
+    const getEventBadgeInfo = (title = '') => {
+      if (title.includes("사막") || title.includes("DS") || title.includes("Desert")) {
+        return { type: "ds", code: "DS", label: title.replace(/^[🏜️🔴🔵🟣🟡🟢☄️⚔️🏔️\s]+/g, '').trim(), circleBg: "bg-amber-400 text-black font-black", style: "bg-amber-950/70 border border-amber-500/50 text-amber-200 shadow-sm", activeTimeline: "bg-amber-400 border-amber-300 text-black font-bold", borderHover: "hover:border-amber-400" };
+      }
+      if (title.includes("협곡") || title.includes("Canyon") || title.includes("CS") || title.includes("CN")) {
+        return { type: "cs", code: "CS", label: title.replace(/^[🏜️🔴🔵🟣🟡🟢☄️⚔️🏔️\s]+/g, '').trim(), circleBg: "bg-emerald-500 text-black font-black", style: "bg-emerald-950/70 border border-emerald-500/50 text-emerald-200 shadow-sm", activeTimeline: "bg-emerald-500 border-emerald-300 text-black font-bold", borderHover: "hover:border-emerald-400" };
+      }
+      if (title.includes("군사") || title.includes("MG") || title.includes("GS")) {
+        return { type: "mg", code: "MG", label: title.includes("군사") ? title.replace(/^[🔴\s]+/g, '').trim() : "군사훈련 (MG)", circleBg: "bg-rose-500 text-white font-black", style: "bg-rose-950/70 border border-rose-500/50 text-rose-200 shadow-sm", activeTimeline: "bg-rose-600 border-rose-400 text-white font-bold", borderHover: "hover:border-rose-400" };
+      }
+      if (title.includes("좀비") || title.includes("ZS")) {
+        return { type: "zs", code: "ZS", label: title.includes("좀비") ? title.replace(/^[🔵\s]+/g, '').trim() : "좀비공성 (ZS)", circleBg: "bg-blue-600 text-white font-black", style: "bg-blue-950/70 border border-blue-500/50 text-blue-200 shadow-sm", activeTimeline: "bg-blue-600 border-blue-400 text-white font-bold", borderHover: "hover:border-blue-400" };
+      }
+      if (title.includes("상어") || title.includes("SHX") || title.includes("SHK") || title.includes("SK") || title.includes("Shark")) {
+        return { type: "sk", code: "SK", label: title.replace(/^[🟣\s]+/g, '').trim(), circleBg: "bg-purple-500 text-white font-black", style: "bg-purple-950/70 border border-purple-500/50 text-purple-200 shadow-sm", activeTimeline: "bg-purple-600 border-purple-400 text-white font-bold", borderHover: "hover:border-purple-400" };
+      }
+      if (title.includes("아이질라") || title.includes("IZ") || title.includes("Ice")) {
+        return { type: "iz", code: "IZ", label: title.replace(/^[🟣🟢\s]+/g, '').trim(), circleBg: "bg-purple-400 text-black font-black", style: "bg-purple-950/70 border border-purple-400/50 text-purple-200 shadow-sm", activeTimeline: "bg-purple-500 border-purple-300 text-black font-bold", borderHover: "hover:border-purple-300" };
+      }
+      if (title.includes("Meteorite") || title.includes("운철전") || title.includes("ME")) {
+        return { type: "me", code: "ME", label: title.replace(/^[☄️\s]+/g, '').trim(), circleBg: "bg-teal-400 text-black font-black", style: "bg-teal-950/70 border border-teal-500/50 text-teal-200 shadow-sm", activeTimeline: "bg-teal-500 border-teal-300 text-black font-bold", borderHover: "hover:border-teal-400" };
+      }
+      if (title.includes("SVS") || title.includes("서버전")) {
+        return { type: "svs", code: "SVS", label: title.replace(/^[⚔️\s]+/g, '').trim(), circleBg: "bg-cyan-400 text-black font-black", style: "bg-cyan-950/70 border border-cyan-500/50 text-cyan-200 shadow-sm", activeTimeline: "bg-cyan-500 border-cyan-300 text-black font-bold", borderHover: "hover:border-cyan-400" };
+      }
+      return { type: "custom", code: "EV", label: title.replace(/^[📌\s]+/g, '').trim(), circleBg: "bg-slate-700 text-slate-100 font-bold", style: "bg-slate-800/80 border border-slate-700/60 text-slate-200", activeTimeline: "bg-slate-600 border-slate-400 text-white font-bold", borderHover: "hover:border-slate-400" };
+    };
+
+    const buildInitialDefaultSchedule = () => {
+      const eventsObj = {
+        "2026-08-17": [{ type: "mg", title: "🔴 군사훈련 (MG)", time: timeEvening }],
+        "2026-08-19": [{ type: "zs", title: "🔵 좀비공성 (ZS)", time: timeEvening }],
+        "2026-08-25": [{ type: "zs", title: "🔵 좀비공성 (ZS)", time: timeDay }]
+      };
+      const formatDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const endDate = new Date(2026, 11, 31);
+
+      let mgDate = new Date(2026, 7, 20);
+      let mgIsEvening = true;
+      while (mgDate <= endDate) {
+        const key = formatDateKey(mgDate);
+        if (!eventsObj[key]) eventsObj[key] = [];
+        const title = mgDate.getDay() === 6 ? "🔴 군사훈련 (MG) [토요일 22시]" : "🔴 군사훈련 (MG)";
+        let time = mgDate.getDay() === 6 ? timeEvening : (mgIsEvening ? timeEvening : timeDay);
+        if (key === "2026-09-13") time = timeDay;
+        if (key !== "2026-08-24") eventsObj[key].push({ type: "mg", title, time });
+        mgDate.setDate(mgDate.getDate() + 3);
+        mgIsEvening = !mgIsEvening;
+      }
+
+      let zsDate = new Date(2026, 7, 22);
+      let zsIsEvening = true;
+      while (zsDate <= endDate) {
+        const key = formatDateKey(zsDate);
+        if (!eventsObj[key]) eventsObj[key] = [];
+        const title = zsDate.getDay() === 6 ? "🔵 좀비공성 (ZS) [토요일 22시]" : "🔵 좀비공성 (ZS)";
+        const time = zsDate.getDay() === 6 ? timeEvening : (zsIsEvening ? timeEvening : timeDay);
+        if (key !== "2026-08-25" && key !== "2026-08-24") eventsObj[key].push({ type: "zs", title, time });
+        zsDate.setDate(zsDate.getDate() + 3);
+        zsIsEvening = !zsIsEvening;
+      }
+
+      let friDate = new Date(2026, 7, 21);
+      let isShark = true;
+      let sharkIsEvening = true;
+      let izillaIsEvening = false;
+      while (friDate <= endDate) {
+        const key = formatDateKey(friDate);
+        if (!eventsObj[key]) eventsObj[key] = [];
+        if (isShark) {
+          let targetTime = (key === "2026-08-21") ? timeReset : (sharkIsEvening ? timeEvening : timeDay);
+          if (key !== "2026-08-21") sharkIsEvening = !sharkIsEvening;
+          if (eventsObj[key].some(evt => evt.time === targetTime)) targetTime = adjustKstTimeString(targetTime, 30);
+          if (key !== "2026-08-24") eventsObj[key].push({ type: "sk", title: "🟣 상어비행선 (SK)", time: targetTime });
+        } else {
+          let targetTime = (key === "2026-08-28") ? timeEvening : (izillaIsEvening ? timeEvening : timeDay);
+          if (key !== "2026-08-28") izillaIsEvening = !izillaIsEvening;
+          if (eventsObj[key].some(evt => evt.time === targetTime)) targetTime = adjustKstTimeString(targetTime, 30);
+          if (key !== "2026-08-24") eventsObj[key].push({ type: "iz", title: "🟣 아이질라 (IZ)", time: targetTime });
+        }
+        friDate.setDate(friDate.getDate() + 7);
+        isShark = !isShark;
+      }
+      return eventsObj;
+    };
+
+    const initialDefaultEvents = buildInitialDefaultSchedule();
+
+    const initialAllianceRules = {
+      Korean: [
+        { id: 1, title: "1️⃣ VS 대결 및 점수 제한 (Point Cap) 관리", desc: "VS 대결 진행 중 외교 협정 지침이 내려지면 즉시 추가 가속/자원 사용을 멈추고 다음 주를 위해 점수를 아껴주세요." },
+        { id: 2, title: "2️⃣ 연맹 이벤트 참여 (MG / ZS / 상어 / 아이질라)", desc: "군사훈련(MG)과 좀비공성(ZS)은 3일 교대 주기(KST 12:00 / 22:00)로 진행됩니다. 집결 시간에 정시 참여해 주시기 바랍니다." },
+        { id: 3, title: "3️⃣ 수도전 및 사막전 작전 수칙", desc: "수도전 및 사막전 중 R4 / R5 목표 타겟 징표를 엄격히 준수하며, 불가침(NAP) 협정 연맹 공격을 금지합니다." },
+        { id: 4, title: "4️⃣ 상호 존중 및 소통", desc: "다국적 시간대 연맹원 상호 간 존중을 유지하고, 인게임 번역 기능 및 연맹 공지사항을 수시로 확인해 주세요." },
+        { id: 5, title: "5️⃣ 🚂 열차장 & 👑 VIP 직책 선발 및 배분 기준", desc: "• 이기는 주 (Winning Week):\n  - 월~목 열차장/VIP: VS 득점 순위 (RK 1~5 / RK 6~9)\n  - 금~일 VIP: 연맹 기부 순위 (Donate RK 1~3)\n  - 토~일 열차장: R4 지정\n\n• 아끼는 주 (Saving Week):\n  - 화요일 VIP: 소방대장 (Firefighting Leader)\n  - 수요일 VIP: 친절한 이웃 (Good helper)\n  - 목~일 VIP: 연맹 기부 순위 (Donate RK 1~4)\n  - 토~일 열차장: R4 지정" }
+      ],
+      English: [
+        { id: 1, title: "1️⃣ VS Duel & Point Cap Management", desc: "During VS Duel days, if leadership issues a Point Stop due to diplomatic agreements, stop submitting extra points immediately and save speedups/resources for next week." },
+        { id: 2, title: "2️⃣ Alliance Events Attendance (MG / ZS / Sharks / IceZilla)", desc: "Alliance Exercise (MG) and Zombie Siege (ZS) follow a 3-day alternating schedule between KST 12:00 and KST 22:00. Please join rally points on time." },
+        { id: 3, title: "3️⃣ Capital War & Battlefield Protocol", desc: "Follow R4 / R5 target markers strictly during Capital War and Desert Battlefield. Do not engage uncoordinated attacks against NAP partners." },
+        { id: 4, title: "4️⃣ Communication & Respect", desc: "Maintain respectful communication across all international timezones. Use built-in game translation or check alliance announcements regularly." },
+        { id: 5, title: "5️⃣ 🚂 Train Master & 👑 VIP Title Allocation Criteria", desc: "• Winning Week:\n  - Mon-Thu Conductor/VIP: VS Rank (RK 1-5 / RK 6-9)\n  - Fri-Sun VIP: Alliance Donation Rank (Donate RK 1-3)\n  - Sat-Sun Conductor: Designated R4\n\n• Saving Week:\n  - Tue VIP: Firefighting Leader\n  - Wed VIP: Good helper\n  - Thu-Sun VIP: Alliance Donation Rank (Donate RK 1-4)\n  - Sat-Sun Conductor: Designated R4" }
+      ],
+      Spanish: [
+        { id: 1, title: "1️⃣ Duelo VS y Límite de Puntos", desc: "Durante los días de duelo VS, si la directiva anuncia un límite de puntos, dejen de sumar puntos inmediatamente y guarden recursos para la próxima semana." },
+        { id: 2, title: "2️⃣ Asistencia a Eventos de la Alianza (MG / ZS / Tiburones / IceZilla)", desc: "El Ejercicio de Alianza (MG) y Asedio Zombie (ZS) siguen un calendario alternado de 3 días. Por favor, únanse a los puntos de reunión a tiempo." },
+        { id: 3, title: "3️⃣ Protocolo de Guerra de Capital y Campo de Batalla", desc: "Sigan estrictamente los marcadores de objetivo de R4 / R5 durante la Guerra de Capital. No ataquen a miembros de alianzas con PNA." },
+        { id: 4, title: "4️⃣ Communication & Respeto", desc: "Mantengan una comunicación respetuosa en todas las zonas horarias. Consulten los anuncios de la alianza periódicamente." },
+        { id: 5, title: "5️⃣ 🚂 Criterios de Selección de Maquinista y VIP", desc: "• Semana de Victoria (Winning Week):\n  - Lun-Jue Conductor/VIP: Rangos VS (RK 1-5 / RK 6-9)\n  - Vie-Dom VIP: Donación de Alianza (Donate RK 1-3)\n  - Sáb-Dom Conductor: R4 Designado\n\n• Semana de Ahorro (Saving Week):\n  - Mar VIP: Líder de Bomberos (Firefighting Leader)\n  - Mié VIP: Buen Vecino (Good helper)\n  - Jue-Dom VIP: Donación de Alianza (Donate RK 1-4)\n  - Sáb-Dom Conductor: R4 Designado" }
+      ]
+    };
+
+    const initialConductorVipData = {
+      Korean: {
+        trainMaster: { name: "Derek", title: "🚂 주간 열차장 (Train Master)", desc: "철도 배분 및 연맹 무장 열차 운행 수호자" },
+        vipPerson: { name: "Calmee", title: "👑 주간 VIP (Most Esteemed VIP)", desc: "연맹 최우선 VIP 보상 및 기여 공로자" }
+      },
+      English: {
+        trainMaster: { name: "Derek", title: "🚂 Weekly Train Master (Sovereign Conductor)", desc: "Master of the Iron Rails & Dispatcher of Alliance Express Trains" },
+        vipPerson: { name: "Calmee", title: "👑 Weekly VIP (Most Esteemed VIP)", desc: "Alliance Priority VIP & Radiant Champion of Might" }
+      },
+      Spanish: {
+        trainMaster: { name: "Derek", title: "🚂 Maquinista Semanal (Train Master)", desc: "Maestro de las Vías Férreas y Despachador de Trenes" },
+        vipPerson: { name: "Calmee", title: "👑 VIP Semanal Distinguido", desc: "VIP de Prioridad de la Alianza y Campeón" }
+      }
+    };
+
+    // Helper to render rank and member name as clean, centered text without boxes
+    const renderRankAndName = (str, isVip = false) => {
+      if (!str || str === '-') return <span className="text-slate-500 font-medium text-center">-</span>;
+      
+      // Match "VS RK X Name" or "기부 (Donate) RK X"
+      const matchVs = str.match(/^(VS\s*RK\s*\d+)\s*(.*)$/i);
+      if (matchVs) {
+        const rankPart = matchVs[1].trim();
+        const namePart = matchVs[2].trim();
+        return (
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full text-center">
+            <span className={`shrink-0 font-bold text-xs tracking-tight ${isVip ? 'text-purple-400' : 'text-cyan-400'}`}>
+              {rankPart}
+            </span>
+            {namePart ? (
+              <span className={`font-semibold text-xs sm:text-sm tracking-tight truncate ${isVip ? 'text-amber-300' : 'text-emerald-300'}`}>
+                {namePart}
+              </span>
+            ) : null}
+          </div>
+        );
+      }
+
+      const matchDonate = str.match(/^(기부(?:\s*\(Donate\))?\s*RK\s*\d+)\s*(.*)$/i);
+      if (matchDonate) {
+        const rankPart = matchDonate[1].trim();
+        const namePart = matchDonate[2].trim();
+        return (
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full text-center">
+            <span className="shrink-0 font-bold text-xs tracking-tight text-amber-400">
+              {rankPart}
+            </span>
+            {namePart ? (
+              <span className="font-semibold text-xs sm:text-sm text-yellow-200 truncate">
+                {namePart}
+              </span>
+            ) : null}
+          </div>
+        );
+      }
+
+      return (
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 w-full text-center">
+          <span className={`font-semibold text-xs sm:text-sm truncate ${isVip ? 'text-amber-300' : 'text-emerald-300'}`}>
+            {str}
+          </span>
+        </div>
+      );
+    };
+
+    const initialWeeklyAssignments = {
+      winning: [
+        { day: 'Mon', conductor: 'VS RK 1 Ice Bear 두부곰', vip: 'VS RK 6 Ambisonic 시윤파' },
+        { day: 'Tue', conductor: 'VS RK 2 DAD 지영아빠 78', vip: 'VS RK 7 Dolly 또르끼융' },
+        { day: 'Wed', conductor: 'VS RK 3 미니power', vip: 'VS RK 8' },
+        { day: 'Thu', conductor: 'VS RK 4 Lucky 스타', vip: 'VS RK 9' },
+        { day: 'Fri', conductor: 'VS RK 5 Golden 똥팔찌 77', vip: '기부 (Donate) RK 1' },
+        { day: 'Sat', conductor: 'R4', vip: '기부 (Donate) RK 2' },
+        { day: 'Sun', conductor: 'R4', vip: '기부 (Donate) RK 3' }
+      ],
+      saving: [
+        { day: 'Mon', conductor: '-', vip: '-' },
+        { day: 'Tue', conductor: '-', vip: '소방대장 (Firefighting Leader)' },
+        { day: 'Wed', conductor: '-', vip: '친절한 이웃 (Good helper)' },
+        { day: 'Thu', conductor: '-', vip: '기부 (Donate) RK 1' },
+        { day: 'Fri', conductor: '-', vip: '기부 (Donate) RK 2' },
+        { day: 'Sat', conductor: 'R4', vip: '기부 (Donate) RK 3' },
+        { day: 'Sun', conductor: 'R4', vip: '기부 (Donate) RK 4' }
+      ]
+    };
+
+    const initialTodayTasksData = {
+      Korean: [
+        { id: 1, text: "⚔️ VS 무조건 이기기! (Point Target Max)", isMustWin: true, time: "", themeBg: "oneui-magenta-active font-medium" },
+        { id: 2, text: "🚂 열차장: Derek / 👑 VIP: Calmee", isMustWin: false, time: "KST 12:00", themeBg: "bg-purple-950/50 border border-purple-500/40 text-purple-100" },
+        { id: 3, text: "📡 레이더 미션 및 데일리 퀘스트 완수", isMustWin: false, time: "", themeBg: "bg-emerald-950/50 border border-emerald-500/40 text-emerald-100" },
+        { id: 4, text: "🚂 무장 열차 출발 및 약탈 기회 활용", isMustWin: false, time: "", themeBg: "bg-cyan-950/50 border border-cyan-500/40 text-cyan-100" }
+      ],
+      English: [
+        { id: 1, text: "⚔️ MUST WIN VS DUEL TODAY! (Push All Points)", isMustWin: true, time: "", themeBg: "oneui-magenta-active font-medium" },
+        { id: 2, text: "🚂 Conductor: Derek / 👑 VIP: Calmee", isMustWin: false, time: "KST 12:00", themeBg: "bg-purple-950/50 border border-purple-500/40 text-purple-100" },
+        { id: 3, text: "📡 Complete All Daily Radar Tasks & Dailies", isMustWin: false, time: "", themeBg: "bg-emerald-950/50 border border-emerald-500/40 text-emerald-100" },
+        { id: 4, text: "🚂 Dispatch & Loot Armed Trains On Schedule", isMustWin: false, time: "", themeBg: "bg-cyan-950/50 border border-cyan-500/40 text-cyan-100" }
+      ],
+      Spanish: [
+        { id: 1, text: "⚔️ ¡GANAR EL DUELO VS A TODA COSTA HOY!", isMustWin: true, time: "", themeBg: "oneui-magenta-active font-medium" },
+        { id: 2, text: "🚂 Maquinista: Derek / 👑 VIP: Calmee", isMustWin: false, time: "KST 12:00", themeBg: "bg-purple-950/50 border border-purple-500/40 text-purple-100" },
+        { id: 3, text: "📡 Completar Misiones de Radar y Diarias", isMustWin: false, time: "", themeBg: "bg-emerald-950/50 border border-emerald-500/40 text-emerald-100" },
+        { id: 4, text: "🚂 Despachar y Saquear Trenes Armados", isMustWin: false, time: "", themeBg: "bg-cyan-950/50 border border-cyan-500/40 text-cyan-100" }
+      ]
+    };
+
+    const initialDesertSquads = {
+      D: { id: 'D', zone: 'D (Oil 1)', members: ['드라구노프', 'Pizza만두', 'Mr Kaiden'] },
+      C: { id: 'C', zone: 'C (Info Center)', members: ['주야은하수', '또르끼융'] },
+      upperCenter: { id: 'upperCenter', zone: '상단 (Arsenal + Nuclear)', members: ['너만조져', '두부곰'] },
+      AB: { id: 'AB', zone: 'A+B (Hospital 2, 4)', members: ['깐데또까', '초이70', '양갱파워'] },
+      EF: { id: 'EF', zone: 'E+F (Hospital 1, 3)', members: ['이오오옹', '별빛 Angel', '럭키스타'] },
+      lowerCenter: { id: 'lowerCenter', zone: '하단 (Mercenary + Nuclear)', members: ['밀워키', 'MrRYU77'] },
+      G: { id: 'G', zone: 'G (Science Hub)', members: ['치치79', 'Gong ju'] },
+      H: { id: 'H', zone: 'H (Oil 2)', members: ['꿍바르샷', '뿔쟁이', '264광야'] },
+      resCD: { id: 'resCD', zone: 'C+D zone 2nd (대기조)', members: ['솔트', 'Swordmaster', 'Rain'] },
+      resAB: { id: 'resAB', zone: 'A+B zone 2nd (대기조)', members: ['빙글Spin', '쌈코'] },
+      resEF: { id: 'resEF', zone: 'E+F zone 2nd (대기조)', members: ['뿔난즈즈', '질주포'] },
+      resGH: { id: 'resGH', zone: 'G+H zone 2nd (대기조)', members: ['시윤파', '수아', '간디1'] }
+    };
+
+    const initialCardPositions = {
+      D: { top: 5, left: 2 },
+      C: { top: 5, left: 21 },
+      upperCenter: { top: 27, left: 50 },
+      AB: { top: 5, left: 88 },
+      EF: { top: 74, left: 4 },
+      lowerCenter: { top: 56, left: 50 },
+      G: { top: 77, left: 70 },
+      H: { top: 62, left: 88 }
+    };
+
+    function App() {
+      const realToday = useMemo(() => new Date(), []);
+      const formatDateKeyStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const todayKeyStr = useMemo(() => formatDateKeyStr(realToday), [realToday]);
+
+      const [viewMode, setViewMode] = useState('today');
+      const [currentDate, setCurrentDate] = useState(new Date(realToday.getFullYear(), realToday.getMonth(), 1));
+      const [saveStatusMsg, setSaveStatusMsg] = useState('');
+      const [selectedDateKey, setSelectedDateKey] = useState(todayKeyStr);
+
+      const [ocrLoading, setOcrLoading] = useState(false);
+      const [ocrStatusText, setOcrStatusText] = useState('');
+      const fileInputRef = useRef(null);
+
+      const [ruleLanguage, setRuleLanguage] = useState('Korean');
+      const [allianceRules, setAllianceRules] = useState(() => {
+        try {
+          const savedRules = localStorage.getItem('lastwar_rules_v3');
+          return savedRules ? JSON.parse(savedRules) : initialAllianceRules;
+        } catch(e) { return initialAllianceRules; }
+      });
+
+      const [conductorLanguage, setConductorLanguage] = useState('Korean');
+      const [conductorVipData, setConductorVipData] = useState(() => {
+        try {
+          const savedConductor = localStorage.getItem('lastwar_conductor_v3');
+          return savedConductor ? JSON.parse(savedConductor) : initialConductorVipData;
+        } catch(e) { return initialConductorVipData; }
+      });
+
+      const [weeklyAssignments, setWeeklyAssignments] = useState(() => {
+        try {
+          const savedAssignments = localStorage.getItem('lastwar_weekly_assignments_v1');
+          return savedAssignments ? JSON.parse(savedAssignments) : initialWeeklyAssignments;
+        } catch(e) { return initialWeeklyAssignments; }
+      });
+
+      const [todayTaskLang, setTodayTaskLang] = useState('Korean');
+      const [todayTasksData, setTodayTasksData] = useState(() => {
+        try {
+          const savedTasks = localStorage.getItem('lastwar_today_tasks_v2');
+          return savedTasks ? JSON.parse(savedTasks) : initialTodayTasksData;
+        } catch(e) { return initialTodayTasksData; }
+      });
+
+      const [events, setEvents] = useState(() => {
+        try {
+          const saved = localStorage.getItem('lastwar_events_v11');
+          return saved ? JSON.parse(saved) : initialDefaultEvents;
+        } catch(e) { return initialDefaultEvents; }
+      });
+
+      // Navigation Refs
+      const tabNavRef = useRef(null);
+      const indexNavRef = useRef(null);
+
+      const scrollTabNav = (direction) => {
+        if (tabNavRef.current) {
+          tabNavRef.current.scrollBy({ left: direction === 'left' ? -150 : 150, behavior: 'smooth' });
+        }
+      };
+
+      const scrollIndexNav = (direction) => {
+        if (indexNavRef.current) {
+          indexNavRef.current.scrollBy({ left: direction === 'left' ? -150 : 150, behavior: 'smooth' });
+        }
+      };
+
+      // Calendar state & helpers
+      const year = currentDate.getFullYear();
+      const month = currentDate.getMonth();
+
+      const prevMonth = () => setCurrentDate(new Date(year, month - 1, 1));
+      const nextMonth = () => setCurrentDate(new Date(year, month + 1, 1));
+
+      const daysOfWeek = useMemo(() => [
+        { dayNum: 'D1', en: 'Mon', ko: '월', label: '월(Mon.D1)', dayTag: 'DAY1' },
+        { dayNum: 'D2', en: 'Tue', ko: '화', label: '화(Tue.D2)', dayTag: 'DAY2' },
+        { dayNum: 'D3', en: 'Wed', ko: '수', label: '수(Wed.D3)', dayTag: 'DAY3' },
+        { dayNum: 'D4', en: 'Thu', ko: '목', label: '목(Thu.D4)', dayTag: 'DAY4' },
+        { dayNum: 'D5', en: 'Fri', ko: '금', label: '금(Fri.D5)', dayTag: 'DAY5' },
+        { dayNum: 'D6', en: 'Sat', ko: '토', label: '토(Sat.D6)', dayTag: 'DAY6' },
+        { dayNum: 'D7', en: 'Sun', ko: '일', label: '일(Sun.D7)', dayTag: 'DAY7' }
+      ], []);
+
+      const daysInMonth = useMemo(() => new Date(year, month + 1, 0).getDate(), [year, month]);
+      const firstDay = useMemo(() => (new Date(year, month, 1).getDay() + 6) % 7, [year, month]);
+      const blanks = useMemo(() => Array.from({ length: firstDay }, (_, i) => i), [firstDay]);
+      const days = useMemo(() => Array.from({ length: daysInMonth }, (_, i) => i + 1), [daysInMonth]);
+
+      // Presets
+      const timePresets = useMemo(() => [
+        { label: "Evening (KST 22:00 | ST 11:00)", value: timeEvening },
+        { label: "Day (KST 12:00 | ST 01:00)", value: timeDay },
+        { label: "Reset (RESET 11:00 | ST 00:00)", value: timeReset },
+        { label: "SVS (KST 23:00 | ST 12:00)", value: "KST 23:00" },
+        { label: "Meteorite (KST 11:15 | ST 00:15)", value: timeMeteoriteMorning },
+        { label: "Meteorite (KST 23:00 | ST 12:00)", value: timeMeteoriteNight },
+        { label: "DS TeamA (KST 20:00 | ST 09:00)", value: "KST 20:00" },
+        { label: "DS TeamB (+1d KST 10:00 | ST 23:00)", value: "KST 10:00 (+1d)" },
+        { label: "CS TeamA (KST 23:00 | ST 12:00)", value: "KST 23:00" },
+        { label: "CS TeamB (+1d KST 10:00 | ST 23:00)", value: "KST 10:00 (+1d)" }
+      ], []);
+
+      const titlePresets = useMemo(() => [
+        "🔴 군사훈련 (MG)", "🔵 좀비공성 (ZS)", "🟣 상어비행선 (SK)", "🟣 아이질라 (IZ)",
+        "🟡 DS 사막 TeamA", "🟡 DS 사막 TeamB", "🟢 CS 협곡 TeamA", "🟢 CS 협곡 TeamB",
+        "☄️ Meteorite 운철전 (ME)", "⚔️ SVS서버전 (SVS)"
+      ], []);
+
+      // Modal states
+      const [modalState, setModalState] = useState({
+        isOpen: false,
+        dateKey: todayKeyStr,
+        eventIndex: null,
+        title: '',
+        time: timeEvening,
+        selectedPresetIndex: 0
+      });
+
+      const [passwordModalState, setPasswordModalState] = useState({
+        isOpen: false,
+        inputPassword: '',
+        errorMsg: ''
+      });
+
+      const [taskModalState, setTaskModalState] = useState({
+        isOpen: false,
+        taskId: null,
+        text: '',
+        isMustWin: false
+      });
+
+      const [ruleModalState, setRuleModalState] = useState({
+        isOpen: false,
+        ruleIndex: null,
+        title: '',
+        desc: ''
+      });
+
+      const [conductorModalState, setConductorModalState] = useState({
+        isOpen: false,
+        type: 'trainMaster',
+        name: '',
+        title: '',
+        desc: ''
+      });
+
+      const [weeklyTableModalState, setWeeklyTableModalState] = useState({
+        isOpen: false,
+        weekType: 'winning',
+        dayIndex: 0,
+        dayLabel: 'Mon',
+        conductor: '',
+        vip: ''
+      });
+
+      // Desert Storm Tactical State
+      const [desertStrategy, setDesertStrategy] = useState('strong');
+      const [mapViewMode, setMapViewMode] = useState('map');
+      const [desertSquads, setDesertSquads] = useState(() => {
+        try {
+          const saved = localStorage.getItem('lastwar_desert_squads_v1');
+          return saved ? JSON.parse(saved) : initialDesertSquads;
+        } catch(e) { return initialDesertSquads; }
+      });
+      const [cardPositions, setCardPositions] = useState(() => {
+        try {
+          const savedPos = localStorage.getItem('lastwar_desert_card_positions_v1');
+          return savedPos ? JSON.parse(savedPos) : initialCardPositions;
+        } catch(e) { return initialCardPositions; }
+      });
+      const mapContainerRef = useRef(null);
+      const draggingStateRef = useRef({
+        isDragging: false,
+        hasMoved: false,
+        squadId: null,
+        startX: 0,
+        startY: 0,
+        origLeft: 0,
+        origTop: 0
+      });
+      const [activeDragId, setActiveDragId] = useState(null);
+      const [desertEditModal, setDesertEditModal] = useState({
+        isOpen: false,
+        squadId: null,
+        zoneTitle: '',
+        membersText: ''
+      });
+
+      const [draggedItemKey, setDraggedItemKey] = useState(null);
+      const [dragOverItemKey, setDragOverItemKey] = useState(null);
+      const touchTimerRef = useRef(null);
+      const touchStartPosRef = useRef({ x: 0, y: 0 });
+      const activeDraggingKeyRef = useRef(null);
+      const hasDraggedRef = useRef(false);
+
+      const triggerSaveToast = useCallback((msg = '💾 변경사항이 반영되었습니다. (SAVE R4 ONLY로 최종 저장 필요)') => {
+        setSaveStatusMsg(msg);
+        setTimeout(() => setSaveStatusMsg(''), 3000);
+      }, []);
+
+      const callGeminiVisionForNames = async (base64Data, mimeType) => {
+        const systemPrompt = "너는 라스트워(Last War) 게임의 VS 순위표 스크린샷에서 지휘관(플레이어) 닉네임만을 1위부터 순서대로 정확하게 추출하는 전문 분석가야. [ONEH], One Heart, [1109], 연맹명, 순위 숫자(1, 2, 3..), 점수 숫자(570,561,187 pts 등), UI 텍스트(오늘 순위, 이번 주 순위 등)는 모두 제외하고 오직 순수한 지휘관 플레이어 닉네임(한글/영문/숫자 혼합)만 1위부터 순서대로 JSON 배열 형식으로 반환해줘.";
+        
+        const userPrompt = "이 라스트워 순위표 이미지에서 빨간 동그라미가 쳐진 위치처럼 1위부터 순서대로 지휘관(플레이어) 닉네임만 정확하게 추출해줘. [ONEH] One Heart 같은 연맹명과 점수 숫자는 절대 포함하지 마. 예시 결과: [\"Ice Bear 두부곰\", \"DAD 지영아빠 78\", \"미니power\", \"Lucky 스타\", \"Golden 똥팔찌 77\", \"Ambisonic 시윤파\", \"Dolly 또르끼융\"]";
+
+        const payload = {
+          contents: [{
+            role: "user",
+            parts: [
+              { text: userPrompt },
+              {
+                inlineData: {
+                  mimeType: mimeType || "image/jpeg",
+                  data: base64Data
+                }
+              }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: "ARRAY",
+              items: { type: "STRING" }
+            }
+          },
+          systemInstruction: {
+            parts: [{ text: systemPrompt }]
+          }
+        };
+
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+        let attempts = 0;
+        const maxAttempts = 3;
+        while (attempts < maxAttempts) {
+          try {
+            const response = await fetch(apiUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const result = await response.json();
+            const jsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (jsonText) {
+              const parsed = JSON.parse(jsonText);
+              if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            }
+            break;
+          } catch (err) {
+            attempts++;
+            if (attempts >= maxAttempts) throw err;
+            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempts)));
+          }
+        }
+        return null;
+      };
+
+      const handleImageUploadAndOCR = async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+
+        setOcrLoading(true);
+        setOcrStatusText('🤖 AI 비전 엔진으로 지휘관 닉네임 분석 중...');
+
+        try {
+          const reader = new FileReader();
+          reader.onload = async () => {
+            const rawImageDataUrl = reader.result;
+            const base64Data = rawImageDataUrl.split(',')[1];
+            const mimeType = file.type || 'image/jpeg';
+
+            let extractedNames = [];
+
+            // 1. Primary: High-accuracy Multimodal AI Vision
+            try {
+              extractedNames = await callGeminiVisionForNames(base64Data, mimeType);
+            } catch (aiErr) {
+              extractedNames = null;
+            }
+
+            // 2. Fallback: Client-side Tesseract OCR if AI call is unavailable
+            if (!extractedNames || extractedNames.length === 0) {
+              setOcrStatusText('🔍 로컬 OCR 백업 엔진으로 지휘관 텍스트 추출 중...');
+              const worker = await Tesseract.createWorker(['kor', 'eng']);
+              await worker.setParameters({ tessedit_pageseg_mode: '6' });
+              const ret = await worker.recognize(rawImageDataUrl);
+              await worker.terminate();
+
+              const rawText = ret.data.text || '';
+              const rawLines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+              const allianceAndUiFilter = /\[\s*one\s*h(eart)?\s*\]|one\s*heart|\[\s*oneh\s*\]|oneh|1109|순위|지휘관|점수|오늘\s*순위|이번\s*주|비공개|closed/i;
+              const pureNumberRegex = /^[\d,\.\s\-+:#%()]+$/;
+
+              extractedNames = [];
+              for (let line of rawLines) {
+                let clean = line.replace(/\[\s*[O0o][Nn][Ee]\s*[Hh]\s*\](\s*[Oo][Nn][Ee]\s*[Hh][Ee][Aa][Rr][Tt])?/gi, '');
+                clean = clean.replace(/\b[O0o][Nn][Ee]\s*[Hh][Ee][Aa][Rr][Tt]\b/gi, '');
+                clean = clean.replace(/\b[O0o][Nn][Ee][Hh]\b/gi, '');
+                clean = clean.replace(/\[\s*1109\s*\]/gi, '');
+                clean = clean.replace(/^[#®©\d\.\s\-\:\(\)\]\<\>]+/, '').trim();
+                clean = clean.replace(/[\d,]+(\.\d+)?[MKmk]?\s*(pts?|점)?\s*$/i, '').trim();
+                clean = clean.replace(/^[\W_]+|[\W_]+$/g, '').trim();
+                clean = clean.replace(/미\s*\|\s*니/g, '미니');
+
+                if (/[가-힣a-zA-Z]/.test(clean) && clean.length >= 2 && !allianceAndUiFilter.test(clean) && !pureNumberRegex.test(clean) && !extractedNames.includes(clean)) {
+                  extractedNames.push(clean);
+                }
+              }
+            }
+
+            if (extractedNames && extractedNames.length > 0) {
+              setWeeklyAssignments(prev => {
+                const currentWinning = prev.winning || initialWeeklyAssignments.winning;
+                const updatedWinning = currentWinning.map(row => ({ ...row }));
+
+                const conductorRanks = ['VS RK 1', 'VS RK 2', 'VS RK 3', 'VS RK 4', 'VS RK 5'];
+                const vipRanks = ['VS RK 6', 'VS RK 7', 'VS RK 8', 'VS RK 9'];
+
+                // Assign Conductors (Mon~Fri: Rank 1~5)
+                conductorRanks.forEach((tag, idx) => {
+                  if (extractedNames[idx] && updatedWinning[idx]) {
+                    updatedWinning[idx].conductor = `${tag} ${extractedNames[idx]}`;
+                  }
+                });
+
+                // Assign VIPs (Mon~Thu: Rank 6~9)
+                vipRanks.forEach((tag, idx) => {
+                  const nameIdx = 5 + idx;
+                  if (extractedNames[nameIdx] && updatedWinning[idx]) {
+                    updatedWinning[idx].vip = `${tag} ${extractedNames[nameIdx]}`;
+                  }
+                });
+
+                return {
+                  ...prev,
+                  winning: updatedWinning
+                };
+              });
+
+              triggerSaveToast(`🎉 지휘관 닉네임 ${Math.min(extractedNames.length, 9)}명 추출 완료! 주간 배정표에 반영되었습니다.`);
+            } else {
+              triggerSaveToast('⚠️ 지휘관 이름을 찾지 못했습니다. 캡처 이미지를 다시 확인해 주세요.');
+            }
+          };
+          reader.readAsDataURL(file);
+        } catch (err) {
+          triggerSaveToast('⚠️ 이미지 분석 중 오류가 발생했습니다.');
+        } finally {
+          setOcrLoading(false);
+          setOcrStatusText('');
+          if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+      };
+
+      const handleExportHtmlFile = useCallback(() => {
+        try {
+          const htmlContent = document.documentElement.outerHTML;
+          const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `onehschedulex_${formatDateKeyStr(new Date())}.html`;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          URL.revokeObjectURL(url);
+          triggerSaveToast('📥 현재 수정된 전체 일정이 HTML 파일로 다운로드되었습니다!');
+        } catch(err) {
+          triggerSaveToast('⚠️ HTML 파일 내보내기 중 오류가 발생했습니다.');
+        }
+      }, [triggerSaveToast]);
+
+      const handleCopyHtmlToClipboard = useCallback(() => {
+        try {
+          const htmlContent = document.documentElement.outerHTML;
+          const textarea = document.createElement('textarea');
+          textarea.value = htmlContent;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textarea);
+          triggerSaveToast('📋 현재 수정된 전체 HTML 코드가 클립보드에 복사되었습니다!');
+        } catch(err) {
+          triggerSaveToast('⚠️ 클립보드 복사 중 오류가 발생했습니다.');
+        }
+      }, [triggerSaveToast]);
+
+      const handleForceSaveAll = useCallback(() => {
+        localStorage.setItem('lastwar_events_v11', JSON.stringify(events));
+        localStorage.setItem('lastwar_rules_v3', JSON.stringify(allianceRules));
+        localStorage.setItem('lastwar_conductor_v3', JSON.stringify(conductorVipData));
+        localStorage.setItem('lastwar_weekly_assignments_v1', JSON.stringify(weeklyAssignments));
+        localStorage.setItem('lastwar_today_tasks_v2', JSON.stringify(todayTasksData));
+        localStorage.setItem('lastwar_desert_squads_v1', JSON.stringify(desertSquads));
+        localStorage.setItem('lastwar_desert_card_positions_v1', JSON.stringify(cardPositions));
+        triggerSaveToast('🔒 R4 인증 완료: 전체 변경사항이 최종 영구 저장되었습니다!');
+      }, [events, allianceRules, conductorVipData, weeklyAssignments, todayTasksData, desertSquads, cardPositions, triggerSaveToast]);
+
+      const handleCardDragStart = (e, squadKey) => {
+        e.stopPropagation();
+        const container = mapContainerRef.current;
+        if (!container) return;
+
+        const rect = container.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+        const currentPos = cardPositions[squadKey] || initialCardPositions[squadKey] || { top: 10, left: 10 };
+
+        draggingStateRef.current = {
+          isDragging: true,
+          hasMoved: false,
+          squadId: squadKey,
+          startX: clientX,
+          startY: clientY,
+          origLeft: currentPos.left,
+          origTop: currentPos.top,
+          containerRect: rect
+        };
+        setActiveDragId(squadKey);
+
+        const handlePointerMove = (moveEvent) => {
+          if (!draggingStateRef.current.isDragging) return;
+          const currentX = moveEvent.touches ? moveEvent.touches[0].clientX : moveEvent.clientX;
+          const currentY = moveEvent.touches ? moveEvent.touches[0].clientY : moveEvent.clientY;
+
+          const dx = currentX - draggingStateRef.current.startX;
+          const dy = currentY - draggingStateRef.current.startY;
+
+          if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+            draggingStateRef.current.hasMoved = true;
+          }
+
+          const containerW = draggingStateRef.current.containerRect.width;
+          const containerH = draggingStateRef.current.containerRect.height;
+
+          const deltaLeftPct = (dx / containerW) * 100;
+          const deltaTopPct = (dy / containerH) * 100;
+
+          let newLeft = draggingStateRef.current.origLeft + deltaLeftPct;
+          let newTop = draggingStateRef.current.origTop + deltaTopPct;
+
+          newLeft = Math.max(-2, Math.min(98, newLeft));
+          newTop = Math.max(-1, Math.min(96, newTop));
+
+          setCardPositions(prev => ({
+            ...prev,
+            [draggingStateRef.current.squadId]: { left: newLeft, top: newTop }
+          }));
+        };
+
+        const handlePointerEnd = () => {
+          if (draggingStateRef.current.isDragging) {
+            const squadId = draggingStateRef.current.squadId;
+            const hasMoved = draggingStateRef.current.hasMoved;
+            draggingStateRef.current.isDragging = false;
+            setActiveDragId(null);
+
+            setCardPositions(latestPositions => {
+              localStorage.setItem('lastwar_desert_card_positions_v1', JSON.stringify(latestPositions));
+              return latestPositions;
+            });
+
+            if (!hasMoved && squadId) {
+              openDesertSquadEdit(squadId);
+            }
+          }
+          window.removeEventListener('mousemove', handlePointerMove);
+          window.removeEventListener('mouseup', handlePointerEnd);
+          window.removeEventListener('touchmove', handlePointerMove);
+          window.removeEventListener('touchend', handlePointerEnd);
+        };
+
+        window.addEventListener('mousemove', handlePointerMove, { passive: false });
+        window.addEventListener('mouseup', handlePointerEnd);
+        window.addEventListener('touchmove', handlePointerMove, { passive: false });
+        window.addEventListener('touchend', handlePointerEnd);
+      };
+
+      const resetCardPositions = () => {
+        setCardPositions(initialCardPositions);
+        localStorage.setItem('lastwar_desert_card_positions_v1', JSON.stringify(initialCardPositions));
+        triggerSaveToast('🔄 카드 위치가 기본 위치로 초기화되었습니다.');
+      };
+
+      const openDesertSquadEdit = (squadKey) => {
+        const target = desertSquads[squadKey];
+        if (!target) return;
+        setDesertEditModal({
+          isOpen: true,
+          squadId: squadKey,
+          zoneTitle: target.zone,
+          membersText: (target.members || []).join('\n')
+        });
+      };
+
+      const handleSaveDesertSquadEdit = () => {
+        const { squadId, membersText } = desertEditModal;
+        if (!squadId) return;
+
+        const updatedMembers = membersText
+          .split('\n')
+          .map(m => m.trim())
+          .filter(Boolean);
+
+        setDesertSquads(prev => {
+          const updated = {
+            ...prev,
+            [squadId]: {
+              ...prev[squadId],
+              members: updatedMembers
+            }
+          };
+          localStorage.setItem('lastwar_desert_squads_v1', JSON.stringify(updated));
+          return updated;
+        });
+
+        triggerSaveToast('✏️ 사막전 거점 인원이 임시 수정되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+        setDesertEditModal({ isOpen: false, squadId: null, zoneTitle: '', membersText: '' });
+      };
+
+      const toggleTitlePreset = (pTitle) => {
+        const isSaturday = new Date(modalState.dateKey).getDay() === 6;
+        if (modalState.title === pTitle) {
+          setModalState(prev => ({ ...prev, title: '' }));
+        } else {
+          let autoTime = modalState.time;
+          let autoPresetIdx = null;
+          let titleToSet = pTitle;
+
+          if (isSaturday && (pTitle.includes("MG") || pTitle.includes("군사"))) {
+            autoTime = timePresets[0].value;
+            autoPresetIdx = 0;
+            titleToSet = "🔴 군사훈련 (MG) [토요일 22시]";
+          } else if (isSaturday && (pTitle.includes("ZS") || pTitle.includes("좀비"))) {
+            autoTime = timePresets[0].value;
+            autoPresetIdx = 0;
+            titleToSet = "🔵 좀비공성 (ZS) [토요일 22시]";
+          } else if (pTitle.includes("DS 사막 TeamA")) {
+            autoTime = "KST 20:00";
+            autoPresetIdx = 6;
+          } else if (pTitle.includes("DS 사막 TeamB")) {
+            autoTime = "KST 10:00 (+1d)";
+            autoPresetIdx = 7;
+          } else if (pTitle.includes("CS 협곡 TeamA")) {
+            autoTime = "KST 23:00";
+            autoPresetIdx = 8;
+          } else if (pTitle.includes("CS 협곡 TeamB")) {
+            autoTime = "KST 10:00 (+1d)";
+            autoPresetIdx = 9;
+          } else if (pTitle.includes("Meteorite") || pTitle.includes("운철전")) {
+            autoTime = timeMeteoriteMorning;
+            autoPresetIdx = 4;
+          } else if (pTitle.includes("SVS")) {
+            autoTime = "KST 23:00";
+            autoPresetIdx = 3;
+          }
+
+          setModalState(prev => ({ ...prev, title: titleToSet, time: autoTime, selectedPresetIndex: autoPresetIdx }));
+        }
+      };
+
+      const openEditModal = (e, dateKey, idx) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        const evt = events[dateKey][idx];
+        const matchIdx = timePresets.findIndex(p => p.value === evt.time);
+        setModalState({ isOpen: true, dateKey, eventIndex: idx, title: evt.title, time: evt.time, selectedPresetIndex: matchIdx !== -1 ? matchIdx : null });
+      };
+
+      const openAddModal = (e, dateKey) => {
+        if (e && e.stopPropagation) e.stopPropagation();
+        const isSaturday = new Date(dateKey).getDay() === 6;
+        setModalState({ isOpen: true, dateKey, eventIndex: null, title: isSaturday ? '🔴 군사훈련 (MG) [토요일 22시]' : '🔴 군사훈련 (MG)', time: timePresets[0].value, selectedPresetIndex: 0 });
+      };
+
+      const closeModal = () => setModalState(prev => ({ ...prev, isOpen: false }));
+
+      const handleSaveModal = () => {
+        let { dateKey, eventIndex, title, time } = modalState;
+        if (!title.trim()) return;
+
+        const info = getEventBadgeInfo(title);
+        const dayList = [...(events[dateKey] || [])];
+        if (eventIndex !== null) dayList[eventIndex] = { type: info.type, title, time };
+        else dayList.push({ type: info.type, title, time });
+
+        setEvents({ ...events, [dateKey]: dayList });
+        triggerSaveToast('✏️ 이벤트가 임시 수정되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+        closeModal();
+      };
+
+      const handleDeleteModal = () => {
+        const { dateKey, eventIndex } = modalState;
+        if (eventIndex === null) return;
+        const dayList = [...(events[dateKey] || [])];
+        dayList.splice(eventIndex, 1);
+        setEvents({ ...events, [dateKey]: dayList });
+        triggerSaveToast('🗑️ 이벤트가 임시 삭제되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+        closeModal();
+      };
+
+      const handleConfirmPasswordSave = () => {
+        if (passwordModalState.inputPassword === 'onehxx') {
+          handleForceSaveAll();
+          setPasswordModalState({ isOpen: false, inputPassword: '', errorMsg: '' });
+        } else {
+          setPasswordModalState(prev => ({ ...prev, errorMsg: '❌ 비밀번호가 올바르지 않습니다.' }));
+        }
+      };
+
+      const handleSaveTaskModal = () => {
+        const { taskId, text, isMustWin } = taskModalState;
+        if (!text.trim()) return;
+
+        if (taskId === 2) {
+          const matchConductor = text.match(/(?:열차장|Conductor|Maquinista):\s*([^/👑]+)/i);
+          const matchVip = text.match(/(?:VIP):\s*(.+)/i);
+          if (matchConductor || matchVip) {
+            const newCond = matchConductor ? matchConductor[1].trim() : (conductorVipData.Korean?.trainMaster?.name || "Derek");
+            const newVip = matchVip ? matchVip[1].trim() : (conductorVipData.Korean?.vipPerson?.name || "Calmee");
+
+            setConductorVipData(prev => {
+              const updated = { ...prev };
+              ['Korean', 'English', 'Spanish'].forEach(l => {
+                if (updated[l]) {
+                  updated[l] = { ...updated[l], trainMaster: { ...updated[l].trainMaster, name: newCond }, vipPerson: { ...updated[l].vipPerson, name: newVip } };
+                }
+              });
+              return updated;
+            });
+          }
+        }
+
+        setTodayTasksData(prev => ({
+          ...prev,
+          [todayTaskLang]: (prev[todayTaskLang] || []).map(t => t.id === taskId ? { ...t, text, isMustWin } : t)
+        }));
+
+        triggerSaveToast('✏️ 항목이 임시 수정되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+        setTaskModalState({ isOpen: false, taskId: null, text: '', isMustWin: false });
+      };
+
+      const handleDeleteTaskModal = () => {
+        const { taskId } = taskModalState;
+        if (!taskId) return;
+        setTodayTasksData(prev => ({
+          ...prev,
+          [todayTaskLang]: (prev[todayTaskLang] || []).filter(t => t.id !== taskId)
+        }));
+        triggerSaveToast('🗑️ 할일 항목이 삭제되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+        setTaskModalState({ isOpen: false, taskId: null, text: '', isMustWin: false });
+      };
+
+      const handleReorderCombinedList = (sourceKey, targetKey) => {
+        if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+        const curEvents = events[targetTimelineDateKey] || [];
+        const curTasks = todayTasksData[todayTaskLang] || [];
+
+        const combined = [
+          ...curEvents.map((e, idx) => ({ ...e, itemType: 'event', uniqueKey: `evt-${idx}` })),
+          ...curTasks.map(t => ({ ...t, itemType: 'task', uniqueKey: `task-${t.id}` }))
+        ];
+
+        const fromIndex = combined.findIndex(item => item.uniqueKey === sourceKey);
+        const toIndex = combined.findIndex(item => item.uniqueKey === targetKey);
+        if (fromIndex === -1 || toIndex === -1) return;
+
+        const [moved] = combined.splice(fromIndex, 1);
+        combined.splice(toIndex, 0, moved);
+
+        setEvents(prev => ({
+          ...prev,
+          [targetTimelineDateKey]: combined.filter(i => i.itemType === 'event').map(({ uniqueKey, itemType, ...rest }) => rest)
+        }));
+        setTodayTasksData(prev => ({
+          ...prev,
+          [todayTaskLang]: combined.filter(i => i.itemType === 'task').map(({ uniqueKey, itemType, ...rest }) => rest)
+        }));
+        triggerSaveToast('✨ 카드 순서가 재배치되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+      };
+
+      const handleTouchStart = (itemKey, e) => {
+        const touch = e.touches[0];
+        touchStartPosRef.current = { x: touch.clientX, y: touch.clientY };
+        hasDraggedRef.current = false;
+        touchTimerRef.current = setTimeout(() => {
+          setDraggedItemKey(itemKey);
+          activeDraggingKeyRef.current = itemKey;
+          hasDraggedRef.current = true;
+          if (navigator.vibrate) { try { navigator.vibrate([30, 30]); } catch(err) {} }
+        }, 200);
+      };
+
+      const handleTouchMove = (e) => {
+        const touch = e.touches[0];
+        const dx = Math.abs(touch.clientX - touchStartPosRef.current.x);
+        const dy = Math.abs(touch.clientY - touchStartPosRef.current.y);
+
+        if (!activeDraggingKeyRef.current) {
+          if (dx > 8 || dy > 8) clearTimeout(touchTimerRef.current);
+          return;
+        }
+
+        e.preventDefault();
+        const element = document.elementFromPoint(touch.clientX, touch.clientY);
+        const cardElement = element?.closest('[data-item-key]');
+        if (cardElement) {
+          const overKey = cardElement.getAttribute('data-item-key');
+          if (overKey && overKey !== activeDraggingKeyRef.current) setDragOverItemKey(overKey);
+        }
+      };
+
+      const handleTouchEnd = () => {
+        clearTimeout(touchTimerRef.current);
+        if (activeDraggingKeyRef.current && dragOverItemKey) {
+          handleReorderCombinedList(activeDraggingKeyRef.current, dragOverItemKey);
+        }
+        setDraggedItemKey(null);
+        setDragOverItemKey(null);
+        activeDraggingKeyRef.current = null;
+        setTimeout(() => { hasDraggedRef.current = false; }, 120);
+      };
+
+      const targetTimelineDateKey = selectedDateKey || todayKeyStr;
+      const targetTimelineEvents = useMemo(() => sortEventsByTime(events[targetTimelineDateKey] || []), [events, targetTimelineDateKey]);
+      const slots2h = useMemo(() => Array.from({ length: 12 }, (_, i) => i * 2), []);
+
+      const unifiedTodayList = useMemo(() => {
+        const curEvts = events[targetTimelineDateKey] || [];
+        const curTasks = todayTasksData[todayTaskLang] || [];
+        const rawList = [
+          ...curEvts.map((evt, idx) => ({ itemType: 'event', uniqueKey: `evt-${idx}`, eventIdx: idx, evtData: evt, time: evt.time || '', isMustWin: false })),
+          ...curTasks.map(task => ({ itemType: 'task', uniqueKey: `task-${task.id}`, taskData: task, time: task.time || '', isMustWin: task.isMustWin || false }))
+        ];
+
+        return [...rawList].sort((a, b) => {
+          const aMustWin = a.isMustWin || (a.taskData && a.taskData.isMustWin) || false;
+          const bMustWin = b.isMustWin || (b.taskData && b.taskData.isMustWin) || false;
+          if (aMustWin && !bMustWin) return -1;
+          if (!aMustWin && bMustWin) return 1;
+
+          const aHasTime = hasItemTime(a);
+          const bHasTime = hasItemTime(b);
+          if (aHasTime && !bHasTime) return -1;
+          if (!aHasTime && bHasTime) return 1;
+
+          return getItemSortTime(a) - getItemSortTime(b);
+        });
+      }, [events, targetTimelineDateKey, todayTasksData, todayTaskLang]);
+
+      return (
+        <div className="w-full h-full max-w-[100vw] md:max-w-7xl h-[100dvh] md:h-[96dvh] oneui-glass rounded-none md:rounded-2xl shadow-2xl flex flex-col relative overflow-hidden border-0 md:border md:border-slate-800/80">
+          {/* Header */}
+          <div className="flex flex-col bg-slate-950/95 border-b border-slate-800/80 shrink-0 z-40">
+            <div className="landscape-compact-header flex flex-col items-center justify-center px-2 py-1.5 sm:px-4 sm:py-3 md:px-6 md:py-3.5 gap-1.5 sm:gap-2 border-b border-slate-800/50">
+              <div className="w-full flex justify-center items-center">
+                <div className="landscape-compact-banner w-full max-w-3xl bg-gradient-to-r from-amber-950/90 via-slate-900 to-amber-950/90 border-2 border-amber-500/60 rounded-xl sm:rounded-2xl px-3 py-1.5 sm:px-6 sm:py-3 text-center shadow-xl shadow-amber-950/40">
+                  <h1 className="text-xs sm:text-lg md:text-2xl text-amber-300 font-black tracking-wide drop-shadow-md truncate">
+                    ONEH 1109 Schedule. Strength and Honour !
+                  </h1>
+                </div>
+              </div>
+
+              <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-1.5">
+                <div className="w-full flex items-center justify-between gap-1.5">
+                  <button
+                    onClick={() => setPasswordModalState({ isOpen: true, inputPassword: '', errorMsg: '' })}
+                    className="text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 bg-pink-600/90 hover:bg-pink-500 text-white rounded-lg transition-all flex items-center gap-1 shrink-0 font-semibold shadow-md active:scale-95 whitespace-nowrap"
+                  >
+                    <span>🔒</span>
+                    <span>SAVE R4 ONLY</span>
+                  </button>
+
+                  <div className="flex-1 min-w-0 flex items-center bg-slate-900 p-0.5 rounded-xl border border-slate-800/80 shadow-inner overflow-hidden">
+                    <button onClick={() => scrollTabNav('left')} className="text-amber-400 hover:text-amber-300 px-1 sm:px-1.5 py-0.5 text-xs font-bold transition-all active:scale-90 shrink-0">&lt;</button>
+                    <div ref={tabNavRef} className="flex-1 flex items-center gap-1 overflow-x-auto no-scrollbar scroll-smooth px-1 py-0.5 touch-pan-x">
+                      <button onClick={() => setViewMode('today')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1 shrink-0 whitespace-nowrap ${viewMode === 'today' ? 'oneui-magenta-active font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📋 오늘의 할일(TODAY)</button>
+                      <button onClick={() => setViewMode('grid')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all shrink-0 whitespace-nowrap ${viewMode === 'grid' ? 'oneui-pill-active font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>월(MONTHLY)</button>
+                      <button onClick={() => setViewMode('agenda')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all shrink-0 whitespace-nowrap ${viewMode === 'agenda' ? 'oneui-pill-active font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>일(DAILY)</button>
+                      <button onClick={() => setViewMode('rules')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1 shrink-0 whitespace-nowrap ${viewMode === 'rules' ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>📜 연맹규칙(RULES)</button>
+                      <button onClick={() => setViewMode('conductor')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1 shrink-0 whitespace-nowrap ${viewMode === 'conductor' ? 'bg-purple-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>🚂 열차장(TRAIN)</button>
+                      <button onClick={() => setViewMode('desert')} className={`text-[11px] sm:text-xs px-2.5 sm:px-3 py-1 rounded-lg transition-all flex items-center gap-1 shrink-0 whitespace-nowrap ${viewMode === 'desert' ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/30 ring-1 ring-amber-300' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}><span>🏜️</span><span>사막전(DESERT A)</span></button>
+                    </div>
+                    <button onClick={() => scrollTabNav('right')} className="text-amber-400 hover:text-amber-300 px-1 sm:px-1.5 py-0.5 text-xs font-bold transition-all active:scale-90 shrink-0">&gt;</button>
+                  </div>
+                </div>
+
+                {saveStatusMsg && (
+                  <div className="w-full text-center">
+                    <span className="text-[10px] sm:text-xs font-medium text-pink-300 bg-pink-950/80 border border-pink-500/40 px-2 py-0.5 rounded-lg inline-block truncate max-w-full">{saveStatusMsg}</span>
+                  </div>
+                )}
+              </div>
+
+              {viewMode === 'grid' && (
+                <div className="flex items-center justify-center gap-2 w-full pt-0.5">
+                  <div className="flex items-center gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-800/80">
+                    <button onClick={prevMonth} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-200 text-xs">◀</button>
+                    <h2 className="text-xs sm:text-sm font-bold text-white w-20 text-center tracking-tight">{year}. {String(month + 1).padStart(2, '0')}</h2>
+                    <button onClick={nextMonth} className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 rounded-lg text-slate-200 text-xs">▶</button>
+                    <span className="text-[10px] sm:text-xs text-amber-300 font-semibold px-2 py-0.5 bg-amber-950/60 rounded-lg border border-amber-500/30">📅 {todayKeyStr}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Timeline */}
+            <div className="landscape-timeline px-2 py-1 sm:px-4 sm:py-2 md:px-6 md:py-2 bg-slate-950 flex flex-col items-center justify-center gap-1 border-b border-slate-800/60">
+              <div className="flex items-center justify-between sm:justify-center gap-1.5 w-full flex-wrap text-center">
+                <div className="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                  <button onClick={() => { const parts = targetTimelineDateKey.split('-'); const d = new Date(parts[0], parts[1]-1, parts[2]-1); setSelectedDateKey(formatDateKeyStr(d)); }} className="w-5 h-5 sm:w-6 sm:h-6 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded flex items-center justify-center text-[10px] sm:text-xs font-bold">◀</button>
+                  <span className="text-cyan-300 text-[11px] sm:text-xs tracking-wide flex items-center gap-1 px-1.5">
+                    <span>🎯</span>
+                    <span className="text-amber-300 font-semibold">{targetTimelineDateKey}</span>
+                    {targetTimelineDateKey === todayKeyStr && <span className="text-[9px] sm:text-[10px] bg-amber-400 text-black px-1.5 py-0.2 rounded font-black">TODAY</span>}
+                  </span>
+                  <button onClick={() => { const parts = targetTimelineDateKey.split('-'); const d = new Date(parts[0], parts[1]-1, parseInt(parts[2])+1); setSelectedDateKey(formatDateKeyStr(d)); }} className="w-5 h-5 sm:w-6 sm:h-6 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded flex items-center justify-center text-[10px] sm:text-xs font-bold">▶</button>
+                </div>
+
+                <div className="flex items-center gap-0.5 bg-slate-900 p-0.5 rounded-lg border border-slate-800">
+                  {[{ code: 'Korean', label: 'KST' }, { code: 'English', label: 'EST' }, { code: 'Spanish', label: 'BRT' }].map(({ code, label }) => (
+                    <button key={code} onClick={() => setTodayTaskLang(code)} className={`text-[10px] sm:text-xs px-2 sm:px-2.5 py-0.5 rounded font-bold ${todayTaskLang === code ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-white'}`}>{label}</button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="w-full max-w-5xl oneui-card p-1 sm:p-2 rounded-xl border border-slate-800 flex flex-col gap-1">
+                <div className="grid grid-cols-12 gap-0.5 sm:gap-1.5 w-full bg-slate-950 p-1 rounded-xl border border-slate-800 overflow-x-auto">
+                  {slots2h.map((startH, sIdx) => {
+                    let isSlotActive = false;
+                    let activeColorClass = "";
+
+                    targetTimelineEvents.forEach(evt => {
+                      const times = calculateAllTimezonesFromKST(evt.time);
+                      let checkH = todayTaskLang === 'English' ? times.estStartHour % 24 : (todayTaskLang === 'Spanish' ? times.brtStartHour % 24 : times.kstStartHour % 24);
+                      if (startH <= checkH && checkH < startH + 2) {
+                        isSlotActive = true;
+                        activeColorClass = getEventBadgeInfo(evt.title).activeTimeline || "bg-amber-500 border-amber-300 text-black";
+                      }
+                    });
+
+                    return (
+                      <div key={sIdx} className={`h-4 sm:h-6 rounded md:rounded-lg border flex items-center justify-center ${isSlotActive ? activeColorClass : "bg-slate-900 border-slate-800"}`}>
+                        <span className="text-[8px] sm:text-xs font-bold leading-none">{startH}h</span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-1.5 w-full pt-0.5">
+                  {targetTimelineEvents.length > 0 ? (
+                    targetTimelineEvents.map((evt, eIdx) => {
+                      const info = getEventBadgeInfo(evt.title);
+                      const isPast = isEventPast(targetTimelineDateKey, evt.time);
+                      return (
+                        <div 
+                          key={eIdx} 
+                          onClick={(e) => openEditModal(e, targetTimelineDateKey, eIdx)} 
+                          className={`flex-1 min-w-[150px] sm:min-w-[210px] max-w-sm min-h-[64px] sm:min-h-[88px] border rounded-xl p-2 sm:p-3 flex flex-col items-center justify-center text-center shadow-md cursor-pointer transition-all ${info.style} ${info.borderHover} ${isPast ? 'event-past' : ''}`}
+                        >
+                          <div className="flex items-center gap-1 leading-none mb-1 opacity-90 text-[9px] sm:text-[11px]">
+                            <span>📅 {targetTimelineDateKey.split('-').slice(1).join('/')}</span>
+                            {isPast && <span className="px-1.5 py-0.5 bg-slate-800/90 text-slate-400 rounded text-[8px] sm:text-[9px] font-bold">종료</span>}
+                          </div>
+                          <div className="text-[11.5px] sm:text-sm md:text-base font-bold my-1 flex items-center justify-center gap-1.5 truncate w-full">
+                            <span className={`w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[8.5px] sm:text-[10px] shrink-0 ${info.circleBg}`}>{info.code}</span>
+                            <span className={`truncate font-semibold ${isPast ? 'line-through decoration-slate-500/60' : ''}`}>{info.label}</span>
+                          </div>
+                          <div className="text-[9.5px] sm:text-xs font-medium text-cyan-200 mt-0.5">{getDualTimezoneLabel(evt.time, todayTaskLang)}</div>
+                        </div>
+                      );
+                    })
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 text-xs text-slate-400 font-normal py-1.5 min-h-[64px] sm:min-h-[88px]">
+                      <span>{targetTimelineDateKey} 에 예정된 이벤트가 없습니다.</span>
+                      <button onClick={(e) => openAddModal(e, targetTimelineDateKey)} className="px-2.5 py-1 bg-pink-600 hover:bg-pink-500 text-white rounded-lg text-[11px] font-semibold transition-all active:scale-95">＋ 일정 추가</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {}
+          <div className="flex-1 min-h-0 flex flex-col relative overflow-y-auto bg-slate-950 touch-pan-y">
+            {viewMode === 'today' && (
+              <div className={`flex-1 overflow-y-auto p-2 sm:p-4 ${draggedItemKey ? 'touch-reorder-active' : ''}`} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}>
+                <div className="max-w-3xl mx-auto w-full">
+                  <div className="oneui-glass border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl flex flex-col gap-2.5 sm:gap-3 w-full">
+                    <div className="flex flex-row items-center justify-between border-b border-slate-800 pb-2 gap-2 w-full flex-nowrap">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-base sm:text-lg">📋</span>
+                        <h3 className="text-sm sm:text-base text-amber-300 font-bold whitespace-nowrap">오늘의 할일 (Today's To-Do)</h3>
+                      </div>
+                      <div className="flex items-center gap-1.5 justify-end">
+                        <button onClick={() => {
+                          setTodayTasksData(prev => ({
+                            ...prev,
+                            [todayTaskLang]: [...(prev[todayTaskLang] || []), { id: Date.now(), text: "📌 새로운 일정 / 할일 항목", isMustWin: false, time: "KST 12:00", themeBg: "oneui-card text-white border border-slate-700/60" }]
+                          }));
+                          triggerSaveToast('➕ 새 항목이 추가되었습니다. (SAVE R4 ONLY로 최종 저장 필요)');
+                        }} className="w-6 h-6 sm:w-7 sm:h-7 bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-500/40 rounded-lg flex items-center justify-center text-sm font-bold">＋</button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2 w-full">
+                      {unifiedTodayList.map((item, idx) => {
+                        const isDragging = draggedItemKey === item.uniqueKey;
+                        const isDragOver = dragOverItemKey === item.uniqueKey;
+
+                        if (item.itemType === 'event') {
+                          const evt = item.evtData;
+                          const info = getEventBadgeInfo(evt.title);
+                          const isPast = isEventPast(targetTimelineDateKey, evt.time);
+                          return (
+                            <div
+                              key={item.uniqueKey}
+                              data-item-key={item.uniqueKey}
+                              draggable
+                              onDragStart={() => { setDraggedItemKey(item.uniqueKey); hasDraggedRef.current = true; }}
+                              onDragOver={(e) => { e.preventDefault(); setDragOverItemKey(item.uniqueKey); }}
+                              onDragEnd={() => { if (draggedItemKey && dragOverItemKey) handleReorderCombinedList(draggedItemKey, dragOverItemKey); setDraggedItemKey(null); setDragOverItemKey(null); }}
+                              onTouchStart={(e) => handleTouchStart(item.uniqueKey, e)}
+                              onClick={(e) => { if (!hasDraggedRef.current && !draggedItemKey) openEditModal(e, targetTimelineDateKey, item.eventIdx); }}
+                              className={`min-h-[46px] p-2.5 rounded-xl border flex items-center justify-center gap-2 cursor-grab shadow-md transition-all text-center ${info.style} ${info.borderHover} ${isDragging ? 'card-dragging' : ''} ${isDragOver ? 'card-drag-target' : ''} ${isPast ? 'event-past' : ''}`}
+                            >
+                              <div className="flex items-center justify-center gap-2 flex-wrap text-center pointer-events-none w-full">
+                                <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[9.5px] font-bold shrink-0 ${info.circleBg}`}>{info.code}</span>
+                                <span className={`font-medium text-white text-xs sm:text-sm text-center ${isPast ? 'line-through decoration-slate-400/50' : ''}`}>{info.label}</span>
+                                <span className="text-[11px] sm:text-xs text-cyan-200 font-normal shrink-0">{getDualTimezoneLabel(item.evtData.time, todayTaskLang)}</span>
+                                {isPast && <span className="text-[9px] px-1.5 py-0.2 bg-black/60 text-slate-400 rounded-full font-medium">완료</span>}
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        const task = item.taskData;
+                        const isMustWin = task.isMustWin || false;
+                        const isPast = isEventPast(targetTimelineDateKey, task.time);
+                        let cardStyleClass = task.themeBg || "oneui-card border border-slate-800 text-white";
+                        let fontClass = "text-slate-100 font-normal text-xs sm:text-sm";
+
+                        if (isMustWin) {
+                          cardStyleClass = idx === 0 ? "oneui-magenta-active font-medium border border-fuchsia-300/40 shadow-lg py-3" : "oneui-rose-active font-medium border border-rose-300/40 shadow-md py-2.5";
+                          fontClass = idx === 0 ? "text-sm sm:text-base md:text-lg font-bold" : "text-xs sm:text-sm md:text-base font-semibold";
+                        }
+
+                        return (
+                          <div 
+                            key={item.uniqueKey}
+                            data-item-key={item.uniqueKey}
+                            draggable
+                            onDragStart={() => { setDraggedItemKey(item.uniqueKey); hasDraggedRef.current = true; }}
+                            onDragOver={(e) => { e.preventDefault(); setDragOverItemKey(item.uniqueKey); }}
+                            onDragEnd={() => { if (draggedItemKey && dragOverItemKey) handleReorderCombinedList(draggedItemKey, dragOverItemKey); setDraggedItemKey(null); setDragOverItemKey(null); }}
+                            onTouchStart={(e) => handleTouchStart(item.uniqueKey, e)}
+                            onClick={() => { if (!hasDraggedRef.current && !draggedItemKey) setTaskModalState({ isOpen: true, taskId: task.id, text: task.text, isMustWin: task.isMustWin || false }); }}
+                            className={`min-h-[44px] sm:min-h-[48px] px-3.5 py-2 rounded-xl border flex items-center justify-center relative cursor-grab active:scale-[0.99] w-full text-center ${cardStyleClass} ${isDragging ? 'card-dragging' : ''} ${isDragOver ? 'card-drag-target' : ''} ${isPast ? 'event-past' : ''}`}
+                          >
+                            <span className={`w-full leading-snug text-center pointer-events-none ${fontClass} ${isPast ? 'line-through decoration-slate-400/50' : ''}`}>{task.text}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Monthly Grid */}
+            {viewMode === 'grid' && (
+              <div className="flex-1 overflow-auto p-1.5 sm:p-3 no-scrollbar touch-pan-x touch-pan-y">
+                <div className="min-w-[760px] w-full relative flex flex-col">
+                  
+                  {/* Sticky Legend & Weekday Header */}
+                  <div className="sticky top-0 z-40 flex flex-col w-full bg-[#070a0f] border-b border-slate-800 pb-1 shadow-lg">
+                    
+                    {/* Index Legend Row */}
+                    <div className="px-2 py-1.5 bg-[#070a0f] flex items-center justify-between gap-1 border-b border-slate-800/60">
+                      <button 
+                        onClick={() => scrollIndexNav('left')}
+                        className="text-amber-400 hover:text-amber-300 px-2 py-0.5 text-xs font-bold transition-all active:scale-90 shrink-0"
+                        title="Left (<)"
+                      >
+                        &lt;
+                      </button>
+
+                      <div 
+                        ref={indexNavRef}
+                        className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar py-0.5 px-1 w-full scroll-smooth"
+                      >
+                        <span className="text-[10px] text-slate-400 font-bold uppercase shrink-0 mr-0.5">INDEX:</span>
+                        
+                        <div className="bg-rose-950/60 border border-rose-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-rose-500 text-white flex items-center justify-center font-black text-[9px] shrink-0">MG</span>
+                          <span className="text-[11px] text-rose-200 font-semibold">군사훈련</span>
+                        </div>
+
+                        <div className="bg-blue-950/60 border border-blue-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center font-black text-[9px] shrink-0">ZS</span>
+                          <span className="text-[11px] text-blue-200 font-semibold">좀비공성</span>
+                        </div>
+
+                        <div className="bg-purple-950/60 border border-purple-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-purple-500 text-white flex items-center justify-center font-black text-[9px] shrink-0">SK</span>
+                          <span className="text-[11px] text-purple-200 font-semibold">상어</span>
+                        </div>
+
+                        <div className="bg-purple-950/60 border border-purple-400/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-purple-400 text-black flex items-center justify-center font-black text-[9px] shrink-0">IZ</span>
+                          <span className="text-[11px] text-purple-200 font-semibold">아이질라</span>
+                        </div>
+
+                        <div className="bg-amber-950/60 border border-amber-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-amber-400 text-black flex items-center justify-center font-black text-[9px] shrink-0">DS</span>
+                          <span className="text-[11px] text-amber-200 font-semibold">사막전</span>
+                        </div>
+
+                        <div className="bg-emerald-950/60 border border-emerald-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-emerald-500 text-black flex items-center justify-center font-black text-[9px] shrink-0">CS</span>
+                          <span className="text-[11px] text-emerald-200 font-semibold">협곡전</span>
+                        </div>
+
+                        <div className="bg-teal-950/60 border border-teal-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-teal-400 text-black flex items-center justify-center font-black text-[9px] shrink-0">ME</span>
+                          <span className="text-[11px] text-teal-200 font-semibold">운철전</span>
+                        </div>
+
+                        <div className="bg-cyan-950/60 border border-cyan-500/50 px-2.5 py-1 rounded-full flex items-center gap-1.5 shrink-0 overflow-hidden shadow-sm">
+                          <span className="w-4 h-4 rounded-full bg-cyan-400 text-black flex items-center justify-center font-black text-[9px] shrink-0">SVS</span>
+                          <span className="text-[11px] text-cyan-200 font-semibold">서버전</span>
+                        </div>
+                      </div>
+
+                      <button 
+                        onClick={() => scrollIndexNav('right')}
+                        className="text-amber-400 hover:text-amber-300 px-2 py-0.5 text-xs font-bold transition-all active:scale-90 shrink-0"
+                        title="Right (>)"
+                      >
+                        &gt;
+                      </button>
+                    </div>
+
+                    {/* Synchronized Weekday Header */}
+                    <div className="grid grid-cols-7 gap-1 w-full bg-[#070a0f] pt-1 text-center">
+                      {daysOfWeek.map((day, index) => (
+                        <div key={`header-${index}`} className="flex flex-col items-center justify-center py-1.5 oneui-card rounded-lg border border-slate-800/80">
+                          <span className={`text-xs font-semibold ${index === 5 ? 'text-blue-400' : index === 6 ? 'text-rose-400' : 'text-slate-200'}`}>
+                            {day.label}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                  </div>
+
+                  {/* Monthly Date Grid Cards */}
+                  <div className="grid grid-cols-7 gap-1 w-full pt-1.5 pb-6 relative z-10">
+                    {blanks.map(blank => (
+                      <div key={`blank-${blank}`} className="min-h-[105px] sm:min-h-[125px] rounded-lg bg-transparent"></div>
+                    ))}
+                    
+                    {days.map(day => {
+                      const mm = String(month + 1).padStart(2, '0');
+                      const dd = String(day).padStart(2, '0');
+                      const dateKey = `${year}-${mm}-${dd}`;
+                      const rawDayEvents = events[dateKey] || [];
+                      const dayEvents = sortEventsByTime(rawDayEvents);
+
+                      const currDateObj = new Date(year, month, day);
+                      const isToday = currDateObj.toDateString() === realToday.toDateString();
+                      const isSelectedDay = dateKey === targetTimelineDateKey;
+
+                      const dayOfWeekIndex = (firstDay + day - 1) % 7;
+                      const isSaturday = dayOfWeekIndex === 5;
+                      const isSunday = dayOfWeekIndex === 6;
+                      const dayNameInfo = daysOfWeek[dayOfWeekIndex];
+                      
+                      return (
+                        <div 
+                          key={day} 
+                          id={`day-card-${dateKey}`}
+                          onClick={() => setSelectedDateKey(dateKey)}
+                          className={`min-h-[105px] sm:min-h-[125px] rounded-xl p-1.5 shadow-sm transition-all flex flex-col items-center justify-start text-center group relative border cursor-pointer
+                            ${isToday ? 'bg-amber-950/20 border-amber-500/80' :
+                              isSelectedDay ? 'bg-cyan-950/20 border-cyan-500/60' : 
+                              'oneui-card border-slate-800 hover:border-slate-700'}
+                          `}
+                        >
+                          <div className="flex justify-center items-center mb-1 pb-1 border-b border-slate-800/80 w-full relative">
+                            <div className="flex items-center justify-center gap-1 w-full text-center">
+                              <span className={`text-xs font-semibold w-5 h-5 flex items-center justify-center rounded-full shrink-0
+                                ${isToday ? 'bg-amber-400 text-black font-extrabold' : isSunday ? 'text-rose-400' : isSaturday ? 'text-blue-400' : 'text-slate-200'}
+                              `}>
+                                {day}
+                              </span>
+
+                              <span className={`text-[8.5px] px-1 py-0.2 rounded font-normal shrink-0 ${
+                                isSunday ? 'bg-rose-950/80 text-rose-300 border border-rose-800/40' :
+                                isSaturday ? 'bg-blue-950/80 text-blue-300 border border-blue-800/40' :
+                                'bg-slate-900 text-slate-400 border border-slate-800'
+                              }`}>
+                                {dayNameInfo.dayTag}
+                              </span>
+                            </div>
+
+                            <button 
+                              onClick={(e) => openAddModal(e, dateKey)}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity absolute right-0 w-4 h-4 bg-slate-800 hover:bg-pink-600 text-white rounded text-[10px] font-bold flex items-center justify-center border border-slate-700 shrink-0"
+                            >+</button>
+                          </div>
+
+                          <div className="flex-1 flex flex-col items-center justify-start gap-1 overflow-y-auto max-h-[120px] w-full no-scrollbar">
+                            {dayEvents.map((event, idx) => {
+                              const info = getEventBadgeInfo(event.title);
+                              const dualTimeStr = getDualTimezoneLabel(event.time, todayTaskLang);
+                              const isPast = isEventPast(dateKey, event.time);
+
+                              return (
+                                <div 
+                                  key={idx} 
+                                  onClick={(e) => openEditModal(e, dateKey, idx)}
+                                  className={`p-1.5 rounded-lg border font-normal cursor-pointer transition-all flex flex-col items-center justify-center text-center gap-0.5 shadow-sm w-full ${info.style} ${isPast ? 'event-past' : ''}`}
+                                >
+                                  <div className="flex items-center justify-center gap-1.5 w-full">
+                                    <div className={`w-4 h-4 sm:w-4.5 sm:h-4.5 rounded-full flex items-center justify-center text-[8.5px] sm:text-[9px] font-black shrink-0 ${info.circleBg}`}>
+                                      {info.code}
+                                    </div>
+                                    <span className={`font-semibold text-white text-[10.5px] leading-tight truncate ${isPast ? 'line-through decoration-slate-500' : ''}`}>
+                                      {info.label}
+                                    </span>
+                                  </div>
+
+                                  <div className="w-full text-center flex flex-col items-center justify-center leading-tight mt-0.5">
+                                    <div className="text-[9px] text-cyan-200 font-normal tracking-tight truncate w-full">
+                                      {dualTimeStr}
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Daily Agenda */}
+            {viewMode === 'agenda' && (
+              <div className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-5">
+                <div className="flex flex-col gap-2.5 sm:gap-3.5 max-w-4xl mx-auto w-full">
+                  {days.map(day => {
+                    const mm = String(month + 1).padStart(2, '0');
+                    const dd = String(day).padStart(2, '0');
+                    const dateKey = `${year}-${mm}-${dd}`;
+                    const rawDayEvents = events[dateKey] || [];
+                    const dayEvents = sortEventsByTime(rawDayEvents);
+                    const dayOfWeekIndex = (firstDay + day - 1) % 7;
+                    const isSaturday = dayOfWeekIndex === 5;
+                    const isSunday = dayOfWeekIndex === 6;
+                    const dayName = daysOfWeek[dayOfWeekIndex];
+                    const isToday = dateKey === todayKeyStr;
+
+                    if (dayEvents.length === 0) return null;
+
+                    return (
+                      <div 
+                        key={day} 
+                        id={`day-card-${dateKey}`}
+                        className={`border rounded-2xl p-2.5 sm:p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 sm:gap-3 shadow-md transition-all w-full ${
+                          isToday 
+                            ? 'bg-amber-950/25 border-amber-500/80 shadow-amber-950/30' 
+                            : 'oneui-card border-slate-800'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between md:justify-start gap-2.5 sm:gap-3 shrink-0 border-b md:border-b-0 border-slate-800/80 pb-2 md:pb-0">
+                          <div className="flex items-center gap-2.5 sm:gap-3">
+                            <div className={`w-12 h-12 sm:w-16 sm:h-16 rounded-xl flex flex-col items-center justify-center border shrink-0 p-1 text-center ${
+                              isToday 
+                                ? 'bg-amber-400 text-black border-amber-300 font-bold' :
+                              isSunday 
+                                ? 'bg-rose-950/60 border-rose-700/60 text-rose-200' :
+                              isSaturday 
+                                ? 'bg-blue-950/60 border-blue-700/60 text-blue-200' :
+                                'bg-slate-900 border-slate-800 text-slate-100'
+                            }`}>
+                              <span className="text-sm sm:text-lg font-bold leading-none mb-0.5">
+                                {day}일
+                              </span>
+
+                              <span className={`text-[9px] sm:text-[10px] font-semibold ${
+                                isToday 
+                                  ? 'text-black font-extrabold' :
+                                isSunday 
+                                  ? 'text-rose-300' :
+                                isSaturday 
+                                  ? 'text-blue-300' :
+                                  'text-amber-300'
+                              }`}>
+                                {dayName.dayTag}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-col justify-center gap-0.5">
+                              <span className="text-xs sm:text-sm text-slate-300 font-semibold">📅 {dateKey}</span>
+                              <span className="text-[11px] sm:text-xs font-normal text-slate-400 flex items-center gap-1">
+                                <span>⏰</span>
+                                <span>{dayEvents.length}개 작전 일정</span>
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={(e) => openAddModal(e, dateKey)}
+                            className="md:hidden px-2.5 py-1 bg-slate-800 hover:bg-pink-600 text-slate-300 hover:text-white rounded-lg text-xs font-medium border border-slate-700 transition-all active:scale-95"
+                          >
+                            ＋ 추가
+                          </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row flex-wrap gap-2 w-full md:w-auto md:flex-1 justify-start md:justify-end items-stretch md:items-center">
+                          {dayEvents.map((event, idx) => {
+                            const info = getEventBadgeInfo(event.title);
+                            const times = calculateAllTimezonesFromKST(event.time);
+                            const dualTimeStr = getDualTimezoneLabel(event.time, todayTaskLang);
+                            const isPast = isEventPast(dateKey, event.time);
+
+                            return (
+                              <div 
+                                key={idx}
+                                onClick={(e) => openEditModal(e, dateKey, idx)}
+                                className={`text-xs p-2.5 sm:px-3 sm:py-2 rounded-xl border font-normal cursor-pointer transition-all flex flex-col gap-1 shadow-sm w-full md:w-auto md:min-w-[210px] flex-1 ${info.style} ${info.borderHover} active:scale-[0.99] ${isPast ? 'event-past' : ''}`}
+                              >
+                                <div className="flex items-center gap-2 justify-between border-b border-slate-800/60 pb-1">
+                                  <div className="flex items-center gap-1.5 truncate">
+                                    <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[9.5px] font-black shrink-0 ${info.circleBg}`}>
+                                      {info.code}
+                                    </span>
+                                    <span className={`font-semibold text-xs text-white truncate ${isPast ? 'line-through decoration-slate-500' : ''}`}>{info.label}</span>
+                                    {isPast && <span className="text-[9px] px-1 py-0.2 bg-slate-800 text-slate-400 rounded">종료</span>}
+                                  </div>
+                                  <span className="text-[10px] font-medium text-amber-300 shrink-0">
+                                    {times.kst}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2 text-[11px] text-cyan-200 flex-wrap pt-0.5 font-normal justify-center sm:justify-start">
+                                  <span>{dualTimeStr}</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Rules */}
+            {viewMode === 'rules' && (
+              <div className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-5">
+                <div className="flex flex-col gap-3 max-w-3xl mx-auto w-full">
+                  <div className="oneui-glass border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl flex flex-col gap-3 text-slate-200">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-lg sm:text-xl">📜</span>
+                        <h3 className="text-sm sm:text-base font-bold text-cyan-300">ONEH Alliance Standing Rules</h3>
+                      </div>
+                      <div className="flex items-center gap-1 bg-slate-900 p-0.5 sm:p-1 rounded-xl border border-slate-800">
+                        {['Korean', 'English', 'Spanish'].map((lang) => (
+                          <button key={lang} onClick={() => setRuleLanguage(lang)} className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${ruleLanguage === lang ? 'bg-cyan-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>{lang}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center justify-end text-xs text-cyan-200 font-normal px-1">
+                        <button onClick={() => setAllianceRules(prev => ({ ...prev, [ruleLanguage]: [...(prev[ruleLanguage] || []), { id: Date.now(), title: `📌 새 연맹 수칙`, desc: "규칙 세부 내용을 입력하세요." }] }))} className="bg-cyan-600 hover:bg-cyan-500 text-white font-medium px-3 py-1 rounded-lg text-xs flex items-center gap-1 transition-all active:scale-95"><span>➕</span><span>Add Rule</span></button>
+                      </div>
+                      {(allianceRules[ruleLanguage] || []).map((rule, idx) => (
+                        <div key={rule.id || idx} onClick={() => setRuleModalState({ isOpen: true, ruleIndex: idx, title: rule.title, desc: rule.desc })} className="oneui-card p-3 sm:p-4 rounded-xl border border-slate-800 flex flex-col gap-1.5 cursor-pointer transition-all hover:border-slate-700 shadow-sm active:scale-[0.99]">
+                          <div className="flex items-center justify-between gap-2 border-b border-slate-800/60 pb-1.5">
+                            <h4 className="font-semibold text-amber-400 text-xs sm:text-sm">{rule.title}</h4>
+                          </div>
+                          <p className="text-slate-300 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap pt-0.5 font-normal">{rule.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Train / Conductor */}
+            {viewMode === 'conductor' && (
+              <div className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-5">
+                <div className="flex flex-col gap-3.5 max-w-5xl mx-auto w-full">
+                  <div className="oneui-glass border border-slate-800 rounded-2xl p-3 sm:p-5 shadow-xl flex flex-col gap-3">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-slate-800 pb-2.5 gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xl sm:text-2xl">🚂</span>
+                        <div>
+                          <h3 className="text-sm sm:text-base font-bold text-amber-300">주간 열차 (Weekly Conductors) + VIPs</h3>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 bg-slate-900 p-0.5 sm:p-1 rounded-xl border border-slate-800">
+                        {['Korean', 'English', 'Spanish'].map((lang) => (
+                          <button key={lang} onClick={() => setConductorLanguage(lang)} className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${conductorLanguage === lang ? 'bg-purple-600 text-white font-bold' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}>{lang}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 my-0.5">
+                      <div onClick={() => setConductorModalState({ isOpen: true, type: 'trainMaster', name: conductorVipData[conductorLanguage]?.trainMaster?.name || '', title: conductorVipData[conductorLanguage]?.trainMaster?.title || '', desc: conductorVipData[conductorLanguage]?.trainMaster?.desc || '' })} className="bg-slate-900 p-3.5 sm:p-4 rounded-xl border border-amber-500/40 flex flex-col items-center text-center shadow-md cursor-pointer hover:border-amber-400 active:scale-95 transition-all">
+                        <div className="w-10 h-10 rounded-full bg-amber-500/20 border border-amber-400/60 flex items-center justify-center text-lg mb-1">🚂</div>
+                        <span className="text-amber-300 font-semibold text-[10px] uppercase tracking-widest mb-0.5">{conductorVipData[conductorLanguage]?.trainMaster?.title || "Train Master"}</span>
+                        <h4 className="text-base sm:text-lg font-black text-emerald-300 tracking-tight my-0.5 drop-shadow">{conductorVipData[conductorLanguage]?.trainMaster?.name || "Derek"}</h4>
+                        <p className="text-xs text-amber-100/90 font-normal mt-0.5 leading-relaxed italic">"{conductorVipData[conductorLanguage]?.trainMaster?.desc}"</p>
+                      </div>
+
+                      <div onClick={() => setConductorModalState({ isOpen: true, type: 'vipPerson', name: conductorVipData[conductorLanguage]?.vipPerson?.name || '', title: conductorVipData[conductorLanguage]?.vipPerson?.title || '', desc: conductorVipData[conductorLanguage]?.vipPerson?.desc || '' })} className="bg-slate-900 p-3.5 sm:p-4 rounded-xl border border-purple-500/40 flex flex-col items-center text-center shadow-md cursor-pointer hover:border-purple-400 active:scale-95 transition-all">
+                        <div className="w-10 h-10 rounded-full bg-purple-500/20 border border-purple-400/60 flex items-center justify-center text-lg mb-1">👑</div>
+                        <span className="text-amber-300 font-semibold text-[10px] uppercase tracking-widest mb-0.5">{conductorVipData[conductorLanguage]?.vipPerson?.title || "VIP"}</span>
+                        <h4 className="text-base sm:text-lg font-black text-amber-300 tracking-tight my-0.5 drop-shadow">{conductorVipData[conductorLanguage]?.vipPerson?.name || "Calmee"}</h4>
+                        <p className="text-xs text-amber-100/90 font-normal mt-0.5 leading-relaxed italic">"{conductorVipData[conductorLanguage]?.vipPerson?.desc}"</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                    {['winning', 'saving'].map((weekType) => (
+                      <div key={weekType} className="oneui-glass border border-slate-800 rounded-2xl overflow-hidden shadow-md flex flex-col">
+                        <div className="bg-slate-900 p-2 text-center border-b border-slate-800 flex items-center justify-between px-3 gap-1.5 flex-wrap">
+                          <span className={`font-bold text-xs sm:text-sm ${weekType === 'winning' ? 'text-amber-300' : 'text-slate-200'}`}>{weekType === 'winning' ? 'Winning Week (이기는 주)' : 'Saving Week (아끼는 주)'}</span>
+                          {weekType === 'winning' && (
+                            <div className="flex items-center gap-1.5">
+                              <input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                accept="image/*" 
+                                className="hidden" 
+                                onChange={handleImageUploadAndOCR} 
+                              />
+                              <button
+                                type="button"
+                                disabled={ocrLoading}
+                                onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                                className="px-2.5 py-1 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-black rounded-lg text-[10px] sm:text-xs flex items-center gap-1 shadow transition-all active:scale-95 disabled:opacity-50"
+                                title="VS 순위 캡처 이미지를 올려 맹원 이름을 자동 추출합니다."
+                              >
+                                <span>📁</span>
+                                <span>{ocrLoading ? '분석 중...' : 'Files'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {weekType === 'winning' && ocrStatusText && (
+                          <div className="bg-amber-950/80 border-b border-amber-500/30 px-3 py-1.5 text-center flex items-center justify-center gap-2">
+                            <span className="animate-spin text-xs">⏳</span>
+                            <span className="text-[11px] text-amber-200 font-semibold">{ocrStatusText}</span>
+                          </div>
+                        )}
+
+                        <div className="p-2 overflow-x-auto">
+                          <table className="w-full text-center border-collapse">
+                            <thead>
+                              <tr className="bg-slate-950 text-amber-300 text-xs font-semibold border-b border-slate-800">
+                                <th className="py-1.5 px-1 w-1/4 border-r border-slate-800">요일</th>
+                                <th className="py-1.5 px-1 w-3/8 border-r border-slate-800">{weekType === 'winning' ? '👮‍♂️ 열차장' : '🥈 열차장'}</th>
+                                <th className="py-1.5 px-1 w-3/8">👑 VIP</th>
+                              </tr>
+                            </thead>
+                            <tbody className="text-xs divide-y divide-slate-800/60 text-slate-100 font-normal">
+                              {(weeklyAssignments[weekType] || initialWeeklyAssignments[weekType]).map((item, idx) => (
+                                <tr key={`${weekType}-row-${idx}`} onClick={() => setWeeklyTableModalState({ isOpen: true, weekType, dayIndex: idx, dayLabel: item.day, conductor: item.conductor, vip: item.vip })} className="cursor-pointer transition-all hover:bg-slate-800/60 active:bg-slate-700/60">
+                                  <td className="py-2.5 px-1 font-bold text-cyan-300 border-r border-slate-800/60">{item.day}</td>
+                                  <td className="py-2.5 px-1 border-r border-slate-800/60">
+                                    {renderRankAndName(item.conductor, false)}
+                                  </td>
+                                  <td className="py-2.5 px-1">
+                                    {renderRankAndName(item.vip, true)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Desert Storm Tab */}
+            {viewMode === 'desert' && (
+              <div className="flex-1 overflow-y-auto p-2 sm:p-4 md:p-5">
+                <div className="flex flex-col gap-3 max-w-6xl mx-auto w-full pb-10">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/95 border border-slate-800 p-2 sm:p-2.5 rounded-2xl shadow-lg">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base sm:text-lg">🏜️</span>
+                      <div>
+                        <h2 className="text-xs sm:text-sm md:text-base font-black text-amber-300">사막전 A팀 작전 맵 & 실시간 배정 (DS Team A Tactical Canvas)</h2>
+                        <span className="text-[10px] sm:text-xs text-slate-400">💡 맵 위의 <span className="text-amber-300 font-bold">노란색 맹원 카드</span>를 직접 누르면 즉시 이름을 수정할 수 있습니다.</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button onClick={resetCardPositions} className="text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-all flex items-center gap-1 active:scale-95"><span>🔄</span><span>위치 초기화</span></button>
+                      <div className="flex items-center gap-0.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button onClick={() => setMapViewMode('map')} className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${mapViewMode === 'map' ? 'bg-amber-500 text-slate-950 font-black shadow-md' : 'text-slate-400 hover:text-white'}`}><span>🗺️</span><span>작전 맵 (MAP)</span></button>
+                        <button onClick={() => setMapViewMode('table')} className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-bold transition-all flex items-center gap-1 ${mapViewMode === 'table' ? 'bg-cyan-600 text-white shadow-md' : 'text-slate-400 hover:text-white'}`}><span>📋</span><span>작전 표 (TABLE)</span></button>
+                      </div>
+                      <div className="flex items-center gap-0.5 bg-slate-950 p-1 rounded-xl border border-slate-800">
+                        <button onClick={() => setDesertStrategy('strong')} className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-bold transition-all ${desertStrategy === 'strong' ? 'bg-rose-600 text-white font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>강한적 (감당안될때)</button>
+                        <button onClick={() => setDesertStrategy('normal')} className={`text-[11px] sm:text-xs px-2.5 py-1 rounded-lg font-bold transition-all ${desertStrategy === 'normal' ? 'bg-blue-600 text-white font-black shadow-md' : 'text-slate-400 hover:text-white'}`}>일반적 (NORMAL)</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {mapViewMode === 'map' && (
+                    <div className="w-full flex flex-col lg:flex-row gap-3 items-stretch">
+                      <div className="flex-1 relative rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-900/60 bg-[#a2592a] select-none">
+                        <div 
+                          ref={mapContainerRef}
+                          className="relative w-full aspect-[16/9] min-h-[460px] sm:min-h-[520px] md:min-h-[580px] lg:min-h-[600px] overflow-hidden touch-none"
+                          style={{ background: 'radial-gradient(ellipse at 50% 50%, rgba(220, 140, 80, 0.95) 0%, rgba(150, 78, 30, 0.98) 65%, #562409 100%)' }}
+                        >
+                          <div className="absolute left-0 top-1/2 -translate-y-1/2 w-8 sm:w-10 md:w-12 h-16 sm:h-20 md:h-24 bg-[#00bcd4]/90 border-r-2 border-y-2 border-[#80deea] rounded-r-full shadow-2xl z-20 flex items-center justify-center pl-0.5">
+                            <span className="text-[9px] sm:text-xs md:text-sm font-black text-slate-950 tracking-tighter">HQ</span>
+                          </div>
+                          <div className="absolute right-0 top-1/2 -translate-y-1/2 w-8 sm:w-10 md:w-12 h-16 sm:h-20 md:h-24 bg-[#e53935]/90 border-l-2 border-y-2 border-[#ffcdd2] rounded-l-full shadow-2xl z-20 flex items-center justify-center pr-0.5">
+                            <span className="text-[9px] sm:text-xs md:text-sm font-black text-white tracking-tighter">HQ</span>
+                          </div>
+
+                          <svg className="absolute inset-0 w-full h-full z-15 pointer-events-none" viewBox="0 0 1000 562.5" preserveAspectRatio="none">
+                            <circle cx="175" cy="180" r="58" fill="rgba(92, 44, 22, 0.08)" stroke="#5c2c16" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="330" cy="155" r="54" fill="rgba(92, 44, 22, 0.08)" stroke="#5c2c16" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="500" cy="115" r="58" fill="rgba(234, 88, 12, 0.08)" stroke="#ea580c" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="500" cy="275" r="62" fill="none" stroke="#eab308" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="685" cy="135" r="54" fill="rgba(225, 29, 72, 0.08)" stroke="#ff0000" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="820" cy="180" r="54" fill="rgba(225, 29, 72, 0.08)" stroke="#ff0000" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="180" cy="355" r="54" fill="rgba(225, 29, 72, 0.08)" stroke="#ff0000" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="295" cy="415" r="54" fill="rgba(225, 29, 72, 0.08)" stroke="#ff0000" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="500" cy="425" r="58" fill="rgba(234, 88, 12, 0.08)" stroke="#ea580c" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="705" cy="425" r="54" fill="rgba(92, 44, 22, 0.08)" stroke="#5c2c16" strokeWidth="2.5" strokeDasharray="6,4" />
+                            <circle cx="815" cy="365" r="58" fill="rgba(92, 44, 22, 0.08)" stroke="#5c2c16" strokeWidth="2.5" strokeDasharray="6,4" />
+                          </svg>
+
+                          <div className="absolute top-[1.5%] left-1/2 -translate-x-1/2 z-30 flex flex-col items-center pointer-events-none">
+                            <div className="bg-[#ffff00] border-2 border-[#ff0000] px-3 sm:px-4 py-0.5 sm:py-1 text-center shadow-lg rounded-md">
+                              <span className="text-[#ff0000] font-black text-[10px] sm:text-xs md:text-sm leading-tight block">중앙열린 후 최종배치</span>
+                              <span className="text-[#ff0000] font-bold text-[8px] sm:text-[10px] md:text-xs leading-tight block">Central Building Opened</span>
+                            </div>
+                          </div>
+
+                          <div className="absolute top-[23%] left-[12%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏭</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Oil Refinery 1</span>
+                          </div>
+                          <div className="absolute top-[20%] left-[29%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">📡</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Info Center</span>
+                          </div>
+                          <div className="absolute top-[12%] left-1/2 -translate-x-1/2 flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-4xl sm:text-5xl md:text-6xl filter drop-shadow-xl">🏛️</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-2 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Arsenal</span>
+                          </div>
+                          <div className="absolute top-[41%] left-1/2 -translate-x-1/2 flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-4xl sm:text-5xl md:text-6xl filter drop-shadow-2xl">☢️</span>
+                            <span className="text-[8px] sm:text-[11px] text-amber-950 font-black bg-amber-300 px-2 py-0.5 rounded shadow-lg border border-amber-500 mt-1 whitespace-nowrap">Nuclear Silo</span>
+                          </div>
+                          <div className="absolute top-[16%] right-[26%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏥</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Field Hospital 4</span>
+                          </div>
+                          <div className="absolute top-[24%] right-[13%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏥</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Field Hospital 2</span>
+                          </div>
+                          <div className="absolute top-[54%] left-[12%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏥</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Field Hospital 1</span>
+                          </div>
+                          <div className="absolute top-[65%] left-[24%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏥</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Field Hospital 3</span>
+                          </div>
+                          <div className="absolute top-[66%] left-1/2 -translate-x-1/2 flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-4xl sm:text-5xl md:text-6xl filter drop-shadow-xl">🏰</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-2 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Mercenary Factory</span>
+                          </div>
+                          <div className="absolute top-[66%] right-[24%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🧪</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Science Hub</span>
+                          </div>
+                          <div className="absolute top-[55%] right-[13%] flex flex-col items-center z-20 pointer-events-none">
+                            <span className="text-3xl sm:text-4xl md:text-5xl filter drop-shadow-lg">🏭</span>
+                            <span className="text-[8px] sm:text-[10px] text-amber-950 font-bold bg-amber-200/90 px-1.5 py-0.5 rounded mt-1 whitespace-nowrap shadow-md">Oil Refinery 2</span>
+                          </div>
+
+                          <div className="absolute top-[32%] left-[19%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-[#5c2c16] rounded-xl flex items-center justify-center font-black text-[#5c2c16] text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-amber-400 pointer-events-none">D</div>
+                          <div className="absolute top-[32%] left-[34%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-[#5c2c16] rounded-xl flex items-center justify-center font-black text-[#5c2c16] text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-amber-400 pointer-events-none">C</div>
+                          <div className="absolute top-[18%] right-[36%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-red-600 rounded-xl flex items-center justify-center font-black text-red-600 text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-red-400 pointer-events-none">B</div>
+                          <div className="absolute top-[28%] right-[21%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-red-600 rounded-xl flex items-center justify-center font-black text-red-600 text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-red-400 pointer-events-none">A</div>
+                          <div className="absolute top-[60%] left-[6.5%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-red-600 rounded-xl flex items-center justify-center font-black text-red-600 text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-red-400 pointer-events-none">E</div>
+                          <div className="absolute top-[72%] left-[32%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-red-600 rounded-xl flex items-center justify-center font-black text-red-600 text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-red-400 pointer-events-none">F</div>
+                          <div className="absolute top-[72%] right-[32%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-[#5c2c16] rounded-xl flex items-center justify-center font-black text-[#5c2c16] text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-amber-400 pointer-events-none">G</div>
+                          <div className="absolute top-[48%] right-[14%] w-7 h-7 sm:w-9 sm:h-9 md:w-11 md:h-11 bg-white/95 border-2 sm:border-3 border-[#5c2c16] rounded-xl flex items-center justify-center font-black text-[#5c2c16] text-sm sm:text-lg md:text-xl shadow-xl z-25 ring-2 ring-amber-400 pointer-events-none">H</div>
+
+                          {/* Interactive Squad Cards */}
+                          {[
+                            { key: 'D', badge: 'D', bgBadge: 'bg-[#5c2c16]' },
+                            { key: 'C', badge: 'C', bgBadge: 'bg-[#5c2c16]' },
+                            { key: 'upperCenter', badge: '🏛️ 상단 무기고', bgBadge: 'bg-rose-600' },
+                            { key: 'AB', badge: 'A + B', bgBadge: 'bg-red-600' },
+                            { key: 'EF', badge: 'E + F', bgBadge: 'bg-red-600' },
+                            { key: 'lowerCenter', badge: '🏰 하단 용병공장', bgBadge: 'bg-rose-600' },
+                            { key: 'G', badge: 'G', bgBadge: 'bg-[#5c2c16]' },
+                            { key: 'H', badge: 'H', bgBadge: 'bg-[#5c2c16]' }
+                          ].map(({ key, badge, bgBadge }) => {
+                            const pos = cardPositions[key] || initialCardPositions[key];
+                            return (
+                              <div 
+                                key={key}
+                                onMouseDown={(e) => handleCardDragStart(e, key)}
+                                onTouchStart={(e) => handleCardDragStart(e, key)}
+                                style={{
+                                  top: `${pos.top}%`,
+                                  left: `${pos.left}%`,
+                                  transform: pos.left > 40 && pos.left < 60 ? 'translateX(-50%)' : (pos.left > 75 ? 'translateX(-100%)' : 'none')
+                                }}
+                                className={`absolute bg-yellow-300/85 hover:bg-yellow-200/95 backdrop-blur-sm border-2 border-yellow-500/90 rounded-xl px-2.5 py-1.5 text-center shadow-2xl z-30 min-w-[95px] sm:min-w-[115px] cursor-grab active:cursor-grabbing select-none transition-shadow ${
+                                  activeDragId === key ? 'ring-4 ring-amber-400 scale-105 z-40 opacity-95' : 'hover:scale-[1.02]'
+                                } font-sans`}
+                              >
+                                <div className="flex items-center justify-center -mt-3.5 mb-1 pointer-events-none">
+                                  <span className={`px-2 py-0.5 rounded-full ${bgBadge} text-white font-black text-[10px] sm:text-xs flex items-center justify-center shadow-lg border-2 border-amber-300 ring-2 ring-yellow-500/60`}>{badge}</span>
+                                </div>
+                                <div className="text-slate-950 font-black text-xs sm:text-sm md:text-base leading-snug tracking-tight pointer-events-none">
+                                  {(desertSquads[key]?.members || []).map((m, i) => <div key={i} className="py-0.5 truncate">{m}</div>)}
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          <div className="absolute bottom-[1%] left-1/2 -translate-x-1/2 flex flex-row items-center justify-center gap-1.5 z-35 w-[96%] max-w-[580px] pointer-events-none">
+                            <div className="flex-1 bg-[#ffff00] border border-slate-950 px-2 py-0.5 text-center shadow-xl rounded-md">
+                              <span className="text-slate-950 font-black text-[8px] sm:text-[9px] leading-tight block">상대가 강하니 병원존 6명</span>
+                              <span className="text-slate-950 font-black text-[8px] sm:text-[9px] leading-tight block">(연구 인포4명)은 함께하세요 (TOGETHER)</span>
+                            </div>
+                            <div className="flex-1 bg-[#ffff00] border border-[#ff0000] px-2 py-0.5 text-center shadow-xl rounded-md">
+                              <span className="text-[#ff0000] font-black text-[8px] sm:text-[9px] leading-tight block">마지막 3분간은 모두 중앙으로 함께 하시고</span>
+                              <span className="text-[#ff0000] font-black text-[8px] sm:text-[9px] leading-tight block">상대에게 상대가 안되면 포기하세요 (박스줍기)</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right Sub-Squad Panel */}
+                      <div className="w-full lg:w-56 xl:w-64 oneui-glass border border-sky-500/40 rounded-2xl p-2.5 sm:p-3 shadow-xl flex flex-col gap-2 shrink-0 bg-slate-900/90">
+                        <div className="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                          <div className="flex items-center gap-1.5 text-sky-300 font-bold text-xs sm:text-sm">
+                            <span>🛡️</span>
+                            <span>대기조 (Sub 10명)</span>
+                          </div>
+                          <span className="text-[10px] text-slate-400 font-medium">투력순</span>
+                        </div>
+
+                        <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 text-[11px] overflow-y-auto no-scrollbar max-h-[460px]">
+                          {[
+                            { no: 1, name: '미니power', power: '159.3M' },
+                            { no: 2, name: '주야 은하수79', power: '153.7M' },
+                            { no: 3, name: '이몽룡이', power: '153.4M' },
+                            { no: 4, name: 'sughra 수그라67', power: '148.3M' },
+                            { no: 5, name: 'chichi치치79', power: '147.8M' },
+                            { no: 6, name: 'Ambisonic 시윤파', power: '147.7M' },
+                            { no: 7, name: 'Rains', power: '147.4M' },
+                            { no: 8, name: 'gandhi 간디', power: '141.9M' },
+                            { no: 9, name: 'SooA 수아', power: '141.2M' },
+                            { no: 10, name: '여보말잘듣자', power: '120.6M' }
+                          ].map((subItem) => (
+                            <div key={subItem.no} className="bg-slate-950/90 border border-slate-800 rounded-lg px-2 py-1.5 flex items-center justify-between">
+                              <div className="flex items-center gap-1.5 truncate">
+                                <span className="text-slate-500 font-black text-[9px] w-4">{subItem.no}</span>
+                                <span className="font-bold text-amber-200 truncate">{subItem.name}</span>
+                              </div>
+                              <span className="text-sky-300 text-[10px] font-semibold shrink-0">{subItem.power}</span>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="mt-auto pt-1 text-center">
+                          <span className="text-[9px] text-slate-500 font-medium">ONEH 1109 Tactical Support</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {mapViewMode === 'table' && (
+                    <div className="w-full bg-slate-900/95 border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl flex flex-col gap-3">
+                      <div className="bg-gradient-to-r from-red-700 via-rose-600 to-red-700 text-white text-center py-2 px-3 rounded-lg font-black text-xs sm:text-sm tracking-wide shadow-md">
+                        {desertStrategy === 'strong'
+                          ? 'DS Team A Battle Table (강한적 / 감당안될때, STRONG ENEMY - HOLD Together)'
+                          : 'DS Team A Battle Table (일반적인 적과 싸울 때, NORMAL ENEMY)'}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                        <div className="flex flex-col border border-slate-700/60 rounded-xl overflow-hidden shadow">
+                          <div className="bg-amber-400 text-slate-950 font-black text-xs text-center py-1.5">초반 약 10분 (starting with around 10mins)</div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-center text-xs bg-slate-950 text-slate-200">
+                              <thead>
+                                <tr className="bg-slate-800 text-slate-300 font-bold text-[11px] border-b border-slate-700">
+                                  <th className="py-1 px-1.5 border-r border-slate-700">Building</th>
+                                  <th className="py-1 px-1 border-r border-slate-700 w-8">No</th>
+                                  <th className="py-1 px-2 border-r border-slate-700">Name</th>
+                                  <th className="py-1 px-1.5">투력</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr className="bg-amber-500/20 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-amber-500/30 text-amber-300">D<br/><span className="text-[10px]">OIL 1</span></td>
+                                  <td className="py-1 border-r border-slate-800">1</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">너만조져</td>
+                                  <td className="py-1 text-sky-300">219.6M</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">5</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '드라구노프' : '뿔쟁이'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '192.1M' : '191.1M'}</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">9</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '깐데또까' : 'Pizza 만두'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '172.8M' : '176.0M'}</td>
+                                </tr>
+
+                                <tr className="bg-amber-500/20 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-amber-500/30 text-amber-300">H<br/><span className="text-[10px]">OIL 2</span></td>
+                                  <td className="py-1 border-r border-slate-800">2</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '밀워키' : '밀워키 sys'}</td>
+                                  <td className="py-1 text-sky-300">219.6M</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">6</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '뿔쟁이' : 'Shot꿍바르샷'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '191.1M' : '181.5M'}</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">10</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '이오오옹' : '깐데또까HaRang'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '172.8M' : '172.8M'}</td>
+                                </tr>
+
+                                <tr className="bg-rose-500/15 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-rose-500/25 text-rose-300">A + B<br/><span className="text-[10px]">Hospital</span></td>
+                                  <td className="py-1 border-r border-slate-800">3</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-100">Ice Bear 두부곰</td>
+                                  <td className="py-1 text-sky-300">213.6M</td>
+                                </tr>
+                                <tr className="bg-rose-500/5 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">7</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-200">{desertStrategy === 'strong' ? '꿍바르샷' : '자스민 jasmine'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '181.5M' : '180.1M'}</td>
+                                </tr>
+                                <tr className="bg-rose-500/5 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">11</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-200">{desertStrategy === 'strong' ? '별빛 Angel' : '불량주먹용향b'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '164.8M' : '170.5M'}</td>
+                                </tr>
+
+                                <tr className="bg-rose-500/15 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-rose-500/25 text-rose-300">E + F<br/><span className="text-[10px]">Hospital</span></td>
+                                  <td className="py-1 border-r border-slate-800">4</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-100">{desertStrategy === 'strong' ? 'MrRYU77' : '드라구노프'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '192.1M' : '192.1M'}</td>
+                                </tr>
+                                <tr className="bg-rose-500/5 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">8</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-200">{desertStrategy === 'strong' ? 'Pizza 만두' : '개구름 Goo'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '176.0M' : '177.3M'}</td>
+                                </tr>
+                                <tr className="bg-rose-500/5 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">12</td>
+                                  <td className="py-1 border-r border-slate-800 text-slate-200">{desertStrategy === 'strong' ? '초이70' : '싸이핑 PSY'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '163.1M' : '166.0M'}</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col border border-slate-700/60 rounded-xl overflow-hidden shadow">
+                          <div className="bg-amber-400 text-slate-950 font-black text-xs text-center py-1.5">최종 주둔건물 (Final building)</div>
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-center text-xs bg-slate-950 text-slate-200">
+                              <thead>
+                                <tr className="bg-slate-800 text-slate-300 font-bold text-[11px] border-b border-slate-700">
+                                  <th className="py-1 px-1.5 border-r border-slate-700">Building</th>
+                                  <th className="py-1 px-1 border-r border-slate-700 w-8">No</th>
+                                  <th className="py-1 px-2 border-r border-slate-700">Name</th>
+                                  <th className="py-1 px-1.5">투력</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                <tr className="bg-orange-600/30 font-bold border-b border-slate-800">
+                                  <td rowSpan={2} className="py-1 px-1 border-r border-slate-700 bg-orange-600/40 text-orange-200">Upper Arsenal<br/>+ Nuclear</td>
+                                  <td className="py-1 border-r border-slate-800">1</td>
+                                  <td className="py-1 border-r border-slate-800 text-orange-100">너만조져</td>
+                                  <td className="py-1 text-sky-300">219.6M</td>
+                                </tr>
+                                <tr className="bg-orange-600/30 font-bold border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">2</td>
+                                  <td className="py-1 border-r border-slate-800 text-orange-100">Ice Bear 두부곰</td>
+                                  <td className="py-1 text-sky-300">213.6M</td>
+                                </tr>
+
+                                <tr className="bg-orange-600/30 font-bold border-b border-slate-800">
+                                  <td rowSpan={2} className="py-1 px-1 border-r border-slate-700 bg-orange-600/40 text-orange-200">Lower Mercenary<br/>+ Nuclear</td>
+                                  <td className="py-1 border-r border-slate-800">3</td>
+                                  <td className="py-1 border-r border-slate-800 text-orange-100">밀워키</td>
+                                  <td className="py-1 text-sky-300">219.6M</td>
+                                </tr>
+                                <tr className="bg-orange-600/30 font-bold border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">4</td>
+                                  <td className="py-1 border-r border-slate-800 text-orange-100">{desertStrategy === 'strong' ? 'MrRYU77' : '드라구노프'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '192.1M' : '192.1M'}</td>
+                                </tr>
+
+                                <tr className="bg-amber-500/20 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-amber-500/30 text-amber-300">D. Oil</td>
+                                  <td className="py-1 border-r border-slate-800">5</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '드라구노프' : '뿔쟁이'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '192.1M' : '191.1M'}</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">6</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">Pizza 만두</td>
+                                  <td className="py-1 text-sky-300">176.0M</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">7</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">Mr Kaiden</td>
+                                  <td className="py-1 text-sky-300">157.4M</td>
+                                </tr>
+
+                                <tr className="bg-amber-500/20 font-bold border-b border-slate-800">
+                                  <td rowSpan={3} className="py-1 px-1 border-r border-slate-700 bg-amber-500/30 text-amber-300">H. Oil</td>
+                                  <td className="py-1 border-r border-slate-800">8</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '뿔쟁이' : 'Shot꿍바르샷'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '191.1M' : '181.5M'}</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">9</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">{desertStrategy === 'strong' ? '꿍바르샷' : '자스민 jasmine'}</td>
+                                  <td className="py-1 text-sky-300">{desertStrategy === 'strong' ? '181.5M' : '180.1M'}</td>
+                                </tr>
+                                <tr className="bg-amber-500/10 border-b border-slate-800">
+                                  <td className="py-1 border-r border-slate-800">10</td>
+                                  <td className="py-1 border-r border-slate-800 text-amber-200">264 광야</td>
+                                  <td className="py-1 text-sky-300">165.5M</td>
+                                </tr>
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {}
+          {/* Desert Squad Edit Modal */}
+          {desertEditModal.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-black text-amber-300 flex items-center gap-1.5">
+                    <span>✏️</span>
+                    <span>{desertEditModal.zoneTitle} 맹원 수정</span>
+                  </h3>
+                  <button 
+                    onClick={() => setDesertEditModal({ isOpen: false, squadId: null, zoneTitle: '', membersText: '' })}
+                    className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs text-slate-300 font-medium">배정 인원 명단 (한 줄에 1명)</label>
+                  <textarea
+                    rows={4}
+                    value={desertEditModal.membersText}
+                    onChange={(e) => setDesertEditModal(prev => ({ ...prev, membersText: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-amber-200 font-bold leading-relaxed focus:outline-none focus:border-amber-500"
+                    placeholder="맹원 이름을 입력하세요..."
+                  />
+                  <span className="text-[10px] text-slate-400">
+                    * 한 줄에 한 명씩 입력하시면 맵 상의 노란색 박스에 실시간 반영됩니다.
+                  </span>
+                </div>
+
+                <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-800">
+                  <button 
+                    type="button" 
+                    onClick={() => setDesertEditModal({ isOpen: false, squadId: null, zoneTitle: '', membersText: '' })} 
+                    className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    취소
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={handleSaveDesertSquadEdit} 
+                    className="px-4 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-lg text-xs active:scale-95 transition-all shadow-md"
+                  >
+                    확인 및 맵에 반영
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Event Edit Modal */}
+          {modalState.isOpen && (() => {
+            const modalTimes = calculateAllTimezonesFromKST(modalState.time);
+            return (
+              <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+                <div className="oneui-glass border border-slate-700 w-full max-w-md rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+                  <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                    <h3 className="text-sm font-semibold text-pink-300 flex items-center gap-1.5">
+                      <span>📅</span>
+                      <span>{modalState.dateKey} 이벤트 편집</span>
+                    </h3>
+                    <button onClick={closeModal} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                      ✕
+                    </button>
+                  </div>
+
+                  <div className="w-full bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5 shadow-inner">
+                    <span className="text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
+                      🌐 시간대 실시간 계산 (클릭하여 대표 시간대 전환)
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5 text-xs">
+                      <button 
+                        type="button"
+                        onClick={() => setTodayTaskLang('Korean')}
+                        className={`p-2 rounded-lg border flex items-center justify-between transition-all active:scale-95 ${
+                          todayTaskLang === 'Korean' ? 'bg-amber-950/70 border-amber-400 text-white font-bold ring-1 ring-amber-400' : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="text-slate-400 font-medium">🇰🇷 KST</span>
+                        <span className="text-amber-300 font-bold">{modalTimes.kst || '-'}</span>
+                      </button>
+
+                      <button 
+                        type="button"
+                        onClick={() => setTodayTaskLang('Korean')}
+                        className={`p-2 rounded-lg border flex items-center justify-between transition-all active:scale-95 ${
+                          todayTaskLang === 'Korean' ? 'bg-cyan-950/70 border-cyan-400 text-white font-bold ring-1 ring-cyan-400' : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="text-slate-400 font-medium">🌐 ST</span>
+                        <span className="text-cyan-300 font-bold">{modalTimes.st || '-'}</span>
+                      </button>
+
+                      <button 
+                        type="button"
+                        onClick={() => setTodayTaskLang('English')}
+                        className={`p-2 rounded-lg border flex items-center justify-between transition-all active:scale-95 ${
+                          todayTaskLang === 'English' ? 'bg-emerald-950/70 border-emerald-400 text-white font-bold ring-1 ring-emerald-400' : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="text-slate-400 font-medium">🇺🇸 EST</span>
+                        <span className="text-emerald-300 font-bold">{modalTimes.est || '-'}</span>
+                      </button>
+
+                      <button 
+                        type="button"
+                        onClick={() => setTodayTaskLang('Spanish')}
+                        className={`p-2 rounded-lg border flex items-center justify-between transition-all active:scale-95 ${
+                          todayTaskLang === 'Spanish' ? 'bg-purple-950/70 border-purple-400 text-white font-bold ring-1 ring-purple-400' : 'bg-slate-900/90 border-slate-800 hover:border-slate-700'
+                        }`}
+                      >
+                        <span className="text-slate-400 font-medium">🇧🇷 BRT</span>
+                        <span className="text-purple-300 font-bold">{modalTimes.brt || '-'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs font-semibold text-slate-300">이벤트 명칭 (Event Title)</label>
+                      <input 
+                        type="text" 
+                        value={modalState.title}
+                        onChange={(e) => setModalState(prev => ({ ...prev, title: e.target.value }))}
+                        placeholder="이벤트 명칭 입력..."
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-pink-500 font-normal"
+                      />
+
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {titlePresets.map((pTitle, pIdx) => {
+                          const presetInfo = getEventBadgeInfo(pTitle);
+                          const isSelected = modalState.title === pTitle;
+
+                          return (
+                            <button
+                              key={pIdx}
+                              type="button"
+                              onClick={() => toggleTitlePreset(pTitle)}
+                              className={`text-xs px-2.5 py-1.5 rounded-lg border transition-all active:scale-95 flex items-center gap-1.5 font-medium ${
+                                isSelected 
+                                  ? `${presetInfo.style} ring-1 ring-white/50 font-bold scale-105` 
+                                  : 'bg-slate-900 text-slate-300 border-slate-800 hover:border-slate-700'
+                              }`}
+                            >
+                              <span className={`w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-black shrink-0 ${presetInfo.circleBg}`}>
+                                {presetInfo.code}
+                              </span>
+                              <span>{pTitle}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs font-semibold text-slate-300">시간 프리셋 선택 (Time Presets)</label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {timePresets.map((preset, pIdx) => {
+                          const isSelected = modalState.selectedPresetIndex === pIdx;
+                          return (
+                            <button
+                              key={pIdx}
+                              type="button"
+                              onClick={() => setModalState(prev => ({ ...prev, selectedPresetIndex: pIdx, time: preset.value }))}
+                              className={`text-[11px] px-2.5 py-1.5 rounded-lg border text-left truncate transition-all active:scale-95 flex items-center justify-between ${
+                                isSelected
+                                  ? 'bg-blue-600 border-blue-400 text-white font-bold shadow-md scale-[1.01]'
+                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'
+                              }`}
+                            >
+                              <span className="truncate">{preset.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="oneui-card border border-slate-800 rounded-xl p-2.5 flex flex-col gap-1.5">
+                      <label className="text-[11px] font-medium text-slate-400">직접 시간 입력 및 미세조정 (Custom Time)</label>
+                      <input 
+                        type="text"
+                        value={modalState.time}
+                        onChange={(e) => setModalState(prev => ({ ...prev, time: e.target.value, selectedPresetIndex: null }))}
+                        placeholder="예: KST 22:00 또는 RESET 11:00"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-pink-500 font-normal"
+                      />
+                      <div className="grid grid-cols-4 gap-1">
+                        <button type="button" onClick={() => setModalState(prev => ({ ...prev, time: adjustKstTimeString(prev.time, -5), selectedPresetIndex: null }))} className="py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs transition-colors active:scale-95">▼ -5m</button>
+                        <button type="button" onClick={() => setModalState(prev => ({ ...prev, time: adjustKstTimeString(prev.time, -1), selectedPresetIndex: null }))} className="py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs transition-colors active:scale-95">▼ -1m</button>
+                        <button type="button" onClick={() => setModalState(prev => ({ ...prev, time: adjustKstTimeString(prev.time, 1), selectedPresetIndex: null }))} className="py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs transition-colors active:scale-95">▲ +1m</button>
+                        <button type="button" onClick={() => setModalState(prev => ({ ...prev, time: adjustKstTimeString(prev.time, 5), selectedPresetIndex: null }))} className="py-1 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs transition-colors active:scale-95">▲ +5m</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between items-center pt-2 border-t border-slate-800">
+                    {modalState.eventIndex !== null ? (
+                      <button type="button" onClick={handleDeleteModal} className="px-3 py-1.5 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded-lg text-xs transition-all active:scale-95">
+                        Delete
+                      </button>
+                    ) : <div></div>}
+
+                    <div className="flex gap-1.5">
+                      <button type="button" onClick={closeModal} className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs transition-all active:scale-95">
+                        Cancel
+                      </button>
+                      <button type="button" onClick={handleSaveModal} className="px-4 py-1.5 bg-pink-600 hover:bg-pink-500 text-white font-medium rounded-lg text-xs transition-all active:scale-95">
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Task Modal with Delete Button */}
+          {taskModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-md rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-amber-300 flex items-center gap-1.5">
+                    <span>📋</span>
+                    <span>할일 항목 수정 (Edit Task)</span>
+                  </h3>
+                  <button onClick={() => setTaskModalState({ isOpen: false, taskId: null, text: '', isMustWin: false })} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-amber-200">항목 내용 (Task Content)</label>
+                  <input
+                    type="text"
+                    value={taskModalState.text}
+                    onChange={(e) => setTaskModalState(prev => ({ ...prev, text: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500 font-normal"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="mustWinCheck"
+                    checked={taskModalState.isMustWin}
+                    onChange={(e) => setTaskModalState(prev => ({ ...prev, isMustWin: e.target.checked }))}
+                    className="w-4 h-4 rounded border-slate-800 text-fuchsia-500 bg-slate-950"
+                  />
+                  <label htmlFor="mustWinCheck" className="text-xs text-fuchsia-300 font-medium cursor-pointer">
+                    ⚔️ 필승 강조 항목으로 설정 (Magenta Highlight)
+                  </label>
+                </div>
+
+                <div className="flex justify-between items-center pt-2 border-t border-slate-800">
+                  <button 
+                    type="button" 
+                    onClick={handleDeleteTaskModal} 
+                    className="px-3 py-1.5 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded-lg text-xs transition-all active:scale-95"
+                  >
+                    Delete
+                  </button>
+                  <div className="flex gap-1.5">
+                    <button 
+                      type="button" 
+                      onClick={() => setTaskModalState({ isOpen: false, taskId: null, text: '', isMustWin: false })} 
+                      className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={handleSaveTaskModal} 
+                      className="px-4 py-1.5 bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-semibold rounded-lg text-xs active:scale-95 transition-all shadow-md shadow-fuchsia-900/40"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rule Edit Modal */}
+          {ruleModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-lg rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-cyan-300 flex items-center gap-1.5">
+                    <span>📜</span>
+                    <span>연맹 규칙 수정 (Edit Rule)</span>
+                  </h3>
+                  <button onClick={() => setRuleModalState({ isOpen: false, ruleIndex: null, title: '', desc: '' })} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-cyan-200">규칙 제목 (Title)</label>
+                  <input
+                    type="text"
+                    value={ruleModalState.title}
+                    onChange={(e) => setRuleModalState(prev => ({ ...prev, title: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-500 font-normal"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-cyan-200">상세 수칙 내용 (Description)</label>
+                  <textarea
+                    rows={4}
+                    value={ruleModalState.desc}
+                    onChange={(e) => setRuleModalState(prev => ({ ...prev, desc: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-500 font-normal leading-relaxed"
+                  />
+                </div>
+
+                <div className="flex justify-between items-center pt-2 border-t border-slate-800">
+                  {ruleModalState.ruleIndex !== null ? (
+                    <button 
+                      type="button" 
+                      onClick={() => {
+                        const { ruleIndex } = ruleModalState;
+                        setAllianceRules(prev => {
+                          const list = [...(prev[ruleLanguage] || [])];
+                          list.splice(ruleIndex, 1);
+                          return { ...prev, [ruleLanguage]: list };
+                        });
+                        triggerSaveToast('🗑️ 규칙이 삭제되었습니다.');
+                        setRuleModalState({ isOpen: false, ruleIndex: null, title: '', desc: '' });
+                      }} 
+                      className="px-3 py-1.5 bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 rounded-lg text-xs transition-all active:scale-95"
+                    >
+                      Delete
+                    </button>
+                  ) : <div></div>}
+
+                  <div className="flex gap-1.5">
+                    <button 
+                      type="button" 
+                      onClick={() => setRuleModalState({ isOpen: false, ruleIndex: null, title: '', desc: '' })} 
+                      className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                    >
+                      Cancel
+                    </button>
+                    <button 
+                      type="button" 
+                      onClick={() => {
+                        const { ruleIndex, title, desc } = ruleModalState;
+                        if (!title.trim()) return;
+                        setAllianceRules(prev => {
+                          const list = [...(prev[ruleLanguage] || [])];
+                          if (ruleIndex !== null) list[ruleIndex] = { ...list[ruleIndex], title, desc };
+                          else list.push({ id: Date.now(), title, desc });
+                          return { ...prev, [ruleLanguage]: list };
+                        });
+                        triggerSaveToast('📜 규칙이 임시 수정되었습니다.');
+                        setRuleModalState({ isOpen: false, ruleIndex: null, title: '', desc: '' });
+                      }} 
+                      className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg text-xs active:scale-95 transition-all"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Conductor & VIP Modal */}
+          {conductorModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-md rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-purple-300 flex items-center gap-1.5">
+                    <span>{conductorModalState.type === 'trainMaster' ? '🚂' : '👑'}</span>
+                    <span>{conductorModalState.type === 'trainMaster' ? '주간 열차장 등록/수정' : '주간 VIP 맹원 등록/수정'}</span>
+                  </h3>
+                  <button onClick={() => setConductorModalState(prev => ({ ...prev, isOpen: false }))} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-purple-200">담당 연맹원 이름 (Member Name)</label>
+                  <input
+                    type="text"
+                    value={conductorModalState.name}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, name: e.target.value }))}
+                    placeholder="예: Derek"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-purple-500 font-bold"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-purple-200">직책 타이틀 (Title)</label>
+                  <input
+                    type="text"
+                    value={conductorModalState.title}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, title: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-purple-500 font-normal"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-purple-200">역할 및 예우 설명 (Description)</label>
+                  <textarea
+                    rows={2}
+                    value={conductorModalState.desc}
+                    onChange={(e) => setConductorModalState(prev => ({ ...prev, desc: e.target.value }))}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2 text-xs text-white focus:outline-none focus:border-purple-500 font-normal leading-relaxed"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-800">
+                  <button 
+                    type="button" 
+                    onClick={() => setConductorModalState(prev => ({ ...prev, isOpen: false }))} 
+                    className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      const { type, name, title, desc } = conductorModalState;
+                      setConductorVipData(prev => ({
+                        ...prev,
+                        [conductorLanguage]: {
+                          ...(prev[conductorLanguage] || {}),
+                          [type]: { name, title, desc }
+                        }
+                      }));
+                      triggerSaveToast('🚂 열차장/VIP가 수정되었습니다.');
+                      setConductorModalState({ isOpen: false, type: 'trainMaster', name: '', title: '', desc: '' });
+                    }} 
+                    className="px-4 py-1.5 bg-purple-600 hover:bg-purple-500 text-white font-semibold rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Weekly Conductor/VIP Table Modal */}
+          {weeklyTableModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-amber-300 flex items-center gap-1.5">
+                    <span>✏️</span>
+                    <span>{weeklyTableModalState.dayLabel} 요일 열차장 / VIP 지정</span>
+                  </h3>
+                  <button onClick={() => setWeeklyTableModalState({ isOpen: false, weekType: 'winning', dayIndex: 0, dayLabel: 'Mon', conductor: '', vip: '' })} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-cyan-300">👮‍♂️ 열차장 (Conductor)</label>
+                  <input
+                    type="text"
+                    value={weeklyTableModalState.conductor}
+                    onChange={(e) => setWeeklyTableModalState(prev => ({ ...prev, conductor: e.target.value }))}
+                    placeholder="담당 맹원 이름 또는 기준 (예: VS RK 1)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-500 font-normal"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-amber-300">👑 VIP</label>
+                  <input
+                    type="text"
+                    value={weeklyTableModalState.vip}
+                    onChange={(e) => setWeeklyTableModalState(prev => ({ ...prev, vip: e.target.value }))}
+                    placeholder="VIP 맹원 이름 또는 기준 (예: VS RK 6)"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-amber-500 font-normal"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-800">
+                  <button 
+                    type="button" 
+                    onClick={() => setWeeklyTableModalState({ isOpen: false, weekType: 'winning', dayIndex: 0, dayLabel: 'Mon', conductor: '', vip: '' })} 
+                    className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      const { weekType, dayIndex, conductor, vip } = weeklyTableModalState;
+                      setWeeklyAssignments(prev => {
+                        const list = [...(prev[weekType] || [])];
+                        if (list[dayIndex]) list[dayIndex] = { ...list[dayIndex], conductor, vip };
+                        return { ...prev, [weekType]: list };
+                      });
+                      triggerSaveToast('📅 주간 배정이 수정되었습니다.');
+                      setWeeklyTableModalState({ isOpen: false, weekType: 'winning', dayIndex: 0, dayLabel: 'Mon', conductor: '', vip: '' });
+                    }} 
+                    className="px-4 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-semibold rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Masked Password-Protected R4 Save Confirmation Modal */}
+          {passwordModalState.isOpen && (
+            <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50">
+              <div className="oneui-glass border border-slate-700 w-full max-w-sm rounded-2xl p-4 sm:p-5 shadow-2xl text-slate-100 flex flex-col gap-3">
+                <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                  <h3 className="text-sm font-semibold text-pink-300 flex items-center gap-1.5">
+                    <span>🔒</span>
+                    <span>R4 암호 확인 (R4 Auth)</span>
+                  </h3>
+                  <button onClick={() => setPasswordModalState({ isOpen: false, inputPassword: '', errorMsg: '' })} className="text-slate-400 hover:text-white p-1 rounded-full hover:bg-slate-800">
+                    ✕
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-normal text-pink-200">저장 암호를 입력하세요 (Password)</label>
+                  <input
+                    type="password"
+                    value={passwordModalState.inputPassword}
+                    onChange={(e) => setPasswordModalState(prev => ({ ...prev, inputPassword: e.target.value, errorMsg: '' }))}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleConfirmPasswordSave(); }}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-pink-500 font-bold tracking-wider"
+                    placeholder="••••••"
+                    autoFocus
+                  />
+                  {passwordModalState.errorMsg && (
+                    <span className="text-xs text-rose-400 font-normal mt-0.5">
+                      {passwordModalState.errorMsg}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 pt-1 border-t border-slate-800">
+                  <span className="text-[11px] text-amber-300 font-semibold">💾 최종 HTML 파일 내보내기 (Export)</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleExportHtmlFile}
+                      className="py-1.5 px-2 bg-emerald-700/80 hover:bg-emerald-600 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all active:scale-95 shadow-sm"
+                    >
+                      <span>📥</span>
+                      <span>HTML 파일 다운로드</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyHtmlToClipboard}
+                      className="py-1.5 px-2 bg-slate-800 hover:bg-slate-700 text-cyan-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 transition-all active:scale-95 border border-slate-700"
+                    >
+                      <span>📋</span>
+                      <span>HTML 복사</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-1.5 pt-2 border-t border-slate-800">
+                  <button 
+                    type="button" 
+                    onClick={() => setPasswordModalState({ isOpen: false, inputPassword: '', errorMsg: '' })} 
+                    className="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    취소 (Cancel)
+                  </button>
+                  <button 
+                    type="button" 
+                    onClick={handleConfirmPasswordSave} 
+                    className="px-4 py-1.5 bg-pink-600 hover:bg-pink-500 text-white font-semibold rounded-lg text-xs active:scale-95 transition-all"
+                  >
+                    확인 및 영구 저장 (Save)
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
